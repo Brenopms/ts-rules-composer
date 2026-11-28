@@ -32,7 +32,12 @@ export type MermaidOptions = {
   maxLabelLength?: number;
 };
 
-type RenderSettings = { verbose: boolean; maxLabelLength: number };
+type RenderSettings = {
+  verbose: boolean;
+  maxLabelLength: number;
+  /** Ids of toolkit-built nodes: the only thing telling them apart from rule nodes of the same shape. */
+  decisionIds: ReadonlySet<string>;
+};
 
 /** At least 2, so a label keeps one character before its `…`. */
 const labelLimit = (requested: number) =>
@@ -158,6 +163,10 @@ type Ctx = {
   text: (value: string) => string;
   /** Draws a child rule. */
   sub: (child: GraphNode) => Fragment;
+  /** Draws a side of a branch or switch: a raw Rule under a toolkit node ends at `passed` / `failed`. */
+  side: (child: GraphNode) => Fragment;
+  /** Whether a toolkit built the node with this graph id. */
+  isDecision: (nodeId: string) => boolean;
 };
 
 type NodeOf<K extends GraphNode["kind"]> = Extract<GraphNode, { kind: K }>;
@@ -187,14 +196,14 @@ const drawSequence = (node: NodeOf<"sequence">, { id, sub }: Ctx): Fragment => {
 
 const drawBranch = (
   node: NodeOf<"branch">,
-  { id, text, sub }: Ctx,
+  { id, text, side }: Ctx,
 ): Fragment => {
   const sides = [
     { child: node.ifTrue, label: "yes" },
     { child: node.ifFalse, label: "no" },
   ].map(({ child, label }) => ({
     label,
-    part: child && sub(child),
+    part: child && side(child),
   }));
   return fragment({
     nodes: [
@@ -213,15 +222,15 @@ const drawBranch = (
 
 const drawSwitch = (
   node: NodeOf<"switch">,
-  { id, text, sub }: Ctx,
+  { id, text, side }: Ctx,
 ): Fragment => {
   const cases = node.cases.map(({ key, node: child }) => ({
     label: text(key),
-    part: sub(child),
+    part: side(child),
   }));
   const fallback = node.default && {
     label: "default",
-    part: sub(node.default),
+    part: side(node.default),
   };
   const routed = fallback ? [...cases, fallback] : cases;
   return fragment({
@@ -336,28 +345,31 @@ const drawOutcome = (node: NodeOf<"outcome">, { id, text }: Ctx): Fragment =>
     exits: [{ id, ends: true }],
   });
 
+type Mapping = { passed: string; failed: string };
+
 /**
- * The rule, then its exits to the `passed` outcome and its fail ports to the
- * `failed` one. A labelled port keeps its label; a stadium no port reaches is
- * not drawn.
+ * A drawn rule, then its exits to the `passed` outcome and its fail ports to
+ * the `failed` one, as stadiums at `<id>_passed` / `<id>_failed`. A labelled
+ * port keeps its label; a stadium no port reaches is not drawn.
  */
-const drawMapOutcome = (
-  node: NodeOf<"mapOutcome">,
-  { id, text, sub }: Ctx,
+const mapEnds = (
+  part: Fragment,
+  id: string,
+  mapping: Mapping,
+  text: Ctx["text"],
 ): Fragment => {
-  const part = sub(node.rule);
   const ends = [
     {
       ports: part.exits,
       end: `${id}_passed`,
-      outcome: node.passed,
+      outcome: mapping.passed,
       arrow: "-->",
       label: "pass",
     },
     {
       ports: part.fails,
       end: `${id}_failed`,
-      outcome: node.failed,
+      outcome: mapping.failed,
       arrow: "-.->",
       label: "fail",
     },
@@ -380,6 +392,46 @@ const drawMapOutcome = (
   });
 };
 
+/** The label a toolkit node's root already has. */
+const rootLabel = (node: GraphNode) => {
+  switch (node.kind) {
+    case "branch":
+      return node.test;
+    case "switch":
+      return node.selector;
+    default:
+      return "decision";
+  }
+};
+
+/** Another toolkit's decision: one box, whose outcomes the mapping replaces. */
+const drawOpaque = (node: GraphNode, text: Ctx["text"]): Fragment => {
+  const id = mermaidId(node.id);
+  return fragment({
+    nodes: [box(id, text(rootLabel(node)))],
+    entry: id,
+    exits: [{ id }],
+    fails: [{ id }],
+  });
+};
+
+const drawMapOutcome = (
+  node: NodeOf<"mapOutcome">,
+  { id, text, sub, isDecision }: Ctx,
+): Fragment => {
+  const part = isDecision(node.rule.id)
+    ? drawOpaque(node.rule, text)
+    : sub(node.rule);
+  return mapEnds(part, id, node, text);
+};
+
+/** A rule node no toolkit built: any recorded kind but a `rule` leaf or an outcome. */
+const isRawRule = (child: GraphNode, isDecision: Ctx["isDecision"]) =>
+  child.kind !== "rule" && child.kind !== "outcome" && !isDecision(child.id);
+
+/** A raw Rule child draws like a `mapOutcome` with the identity mapping. */
+const identity: Mapping = { passed: "passed", failed: "failed" };
+
 const drawLeaf = (node: NodeOf<"rule">, { id, text, badges }: Ctx): Fragment =>
   fragment({
     nodes: [box(id, withBadges(text(node.label), badges))],
@@ -393,11 +445,19 @@ const draw = (
   settings: RenderSettings,
   badges: string[],
 ): Fragment => {
+  const text = (value: string) => clip(settings.maxLabelLength, value);
+  const sub = (child: GraphNode) => render(child, settings);
+  const isDecision = (nodeId: string) => settings.decisionIds.has(nodeId);
   const ctx: Ctx = {
     id: mermaidId(node.id),
     badges,
-    text: (value) => clip(settings.maxLabelLength, value),
-    sub: (child) => render(child, settings),
+    text,
+    sub,
+    isDecision,
+    side: (child) =>
+      isDecision(node.id) && isRawRule(child, isDecision)
+        ? mapEnds(sub(child), mermaidId(child.id), identity, text)
+        : sub(child),
   };
 
   switch (node.kind) {
@@ -471,8 +531,12 @@ export function toMermaid(
     verbose = false,
     maxLabelLength = 40,
   } = options;
-  const settings = { verbose, maxLabelLength: labelLimit(maxLabelLength) };
-  const { graph } = buildGraph(fn);
+  const { graph, decisionIds } = buildGraph(fn);
+  const settings = {
+    verbose,
+    maxLabelLength: labelLimit(maxLabelLength),
+    decisionIds,
+  };
   const body = render(graph.root, settings);
   const { nodes, edges } = graph.outcomes
     ? decisionEnds(body, graph.outcomes, settings)

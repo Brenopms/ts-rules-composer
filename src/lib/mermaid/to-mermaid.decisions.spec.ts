@@ -1,15 +1,18 @@
 import { describe, expect, it } from "vitest";
+import { toGraph } from "../graph/to-graph";
 import {
   type Decision,
   defineOutcomes,
   fail,
   ifElse,
+  match,
   named,
   not,
   pass,
   pipeRules,
   type Rule,
   tap,
+  withTimeout,
 } from "../index";
 import { toMermaid } from "./to-mermaid";
 
@@ -253,6 +256,66 @@ describe("toMermaid on a toolkit mapOutcome", () => {
     expect(text).toContain('  root_failed(["x#34;#93;#41; --#62; ev#8230;"])');
     expect(text).toContain('  root_passed(["a fairly lo#8230;"])');
   });
+
+  describe("over another toolkit's decision", () => {
+    const paperwork = defineOutcomes(["failed", "passed"], {
+      onError: "failed",
+    });
+
+    it("draws it as one box labelled with its test, with pass and fail edges", () => {
+      const paperworkCheck = paperwork.ifElse(above(50), "failed", "passed");
+
+      expect(
+        toMermaid(credit.mapOutcome(paperworkCheck, { failed: "declined" })),
+      ).toBe(
+        [
+          "flowchart TD",
+          "  input([input])",
+          '  root_rule["debt to income above 50#37;"]',
+          '  root_passed(["approved"])',
+          '  root_failed(["declined"])',
+          "  input --> root_rule",
+          '  root_rule -->|"pass"| root_passed',
+          '  root_rule -.->|"fail"| root_failed',
+        ].join("\n"),
+      );
+    });
+
+    it("labels a wrapped match by its selector", () => {
+      const byKind = named("claim kind", (app: { kind: string }) => app.kind);
+      const kindCheck = paperwork.match(byKind, { home: "passed" }, "failed");
+
+      expect(
+        toMermaid(credit.mapOutcome(kindCheck, { failed: "declined" })),
+      ).toContain('  root_rule["claim kind"]');
+    });
+
+    it("labels a wrapped mapOutcome, which has no label of its own, `decision`", () => {
+      const inner = paperwork.mapOutcome(
+        named("has form", () => pass()),
+        { failed: "failed" },
+      );
+
+      expect(
+        toMermaid(credit.mapOutcome(inner, { failed: "declined" })),
+      ).toContain('  root_rule["decision"]');
+    });
+
+    it("escapes and cuts the box label", () => {
+      const hostile = named(
+        'x"]) --> evil test',
+        (app: App) => app.debtToIncome > 1,
+      );
+      const text = toMermaid(
+        credit.mapOutcome(paperwork.ifElse(hostile, "failed", "passed"), {
+          failed: "declined",
+        }),
+        { maxLabelLength: 12 },
+      );
+
+      expect(text).toContain('  root_rule["x#34;#93;#41; --#62; ev#8230;"]');
+    });
+  });
 });
 
 describe("toMermaid on a decision", () => {
@@ -406,5 +469,191 @@ describe("toMermaid on a decision", () => {
         "  root_ifFalse --> passed",
       ].join("\n"),
     );
+  });
+});
+
+describe("toMermaid on a raw Rule child of a binary toolkit", () => {
+  const paperwork = defineOutcomes(["failed", "passed"], {
+    onError: "failed",
+  });
+  type Paperwork = "failed" | "passed";
+  const hasForm: Rule<App> = named("has form", () => pass());
+  const isSigned: Rule<App> = named("is signed", () => pass());
+  const formDecision: Decision<App, Paperwork> = named("form", () =>
+    paperwork.outcome("passed"),
+  );
+  const signedDecision: Decision<App, Paperwork> = named("signed", () =>
+    paperwork.outcome("passed"),
+  );
+
+  it("maps a pipeRules side to passed and failed ends; a leaf side stays open", () => {
+    const check = paperwork.ifElse(
+      above(50),
+      pipeRules([hasForm, isSigned]),
+      hasForm,
+    );
+
+    expect(toMermaid(check)).toBe(
+      [
+        "flowchart TD",
+        "  input([input])",
+        '  root{"debt to income above 50#37;"}',
+        '  root_ifTrue_steps_0["has form"]',
+        '  root_ifTrue_steps_1["is signed"]',
+        '  root_ifTrue_passed(["passed"])',
+        '  root_ifTrue_failed(["failed"])',
+        '  root_ifFalse["has form"]',
+        '  outcome(["failed / passed"])',
+        "  input --> root",
+        '  root -->|"yes"| root_ifTrue_steps_0',
+        "  root_ifTrue_steps_0 --> root_ifTrue_steps_1",
+        '  root_ifTrue_steps_1 -->|"pass"| root_ifTrue_passed',
+        '  root_ifTrue_steps_0 -.->|"fail"| root_ifTrue_failed',
+        '  root_ifTrue_steps_1 -.->|"fail"| root_ifTrue_failed',
+        '  root -->|"no"| root_ifFalse',
+        "  root_ifFalse --> outcome",
+      ].join("\n"),
+    );
+  });
+
+  it("maps a decorated rule side, keeping its badge", () => {
+    const timed = withTimeout<App, string, unknown>(hasForm, 50, "timeout");
+
+    expect(toMermaid(paperwork.ifElse(above(50), timed, "passed"))).toBe(
+      [
+        "flowchart TD",
+        "  input([input])",
+        '  root{"debt to income above 50#37;"}',
+        '  root_ifTrue_rule["has form #9201; 50ms"]',
+        '  root_ifTrue_passed(["passed"])',
+        '  root_ifTrue_failed(["failed"])',
+        '  root_ifFalse(["passed"])',
+        "  input --> root",
+        '  root -->|"yes"| root_ifTrue_rule',
+        '  root_ifTrue_rule -->|"pass"| root_ifTrue_passed',
+        '  root_ifTrue_rule -.->|"fail"| root_ifTrue_failed',
+        '  root -->|"no"| root_ifFalse',
+      ].join("\n"),
+    );
+  });
+
+  describe("paired with a toolkit node of the same public shape", () => {
+    it("draws a rule ifElse side mapped, a toolkit ifElse side open", () => {
+      const ruleSide = ifElse(above(35), hasForm, isSigned);
+      const toolkitSide = paperwork.ifElse(
+        above(35),
+        named("has form", formDecision),
+        named("is signed", signedDecision),
+      );
+      const ruleParent = paperwork.ifElse(above(50), ruleSide, "failed");
+      const toolkitParent = paperwork.ifElse(above(50), toolkitSide, "failed");
+
+      expect(toGraph(ruleParent).root).toStrictEqual(
+        toGraph(toolkitParent).root,
+      );
+      expect(toMermaid(ruleParent)).toBe(
+        [
+          "flowchart TD",
+          "  input([input])",
+          '  root{"debt to income above 50#37;"}',
+          '  root_ifTrue{"debt to income above 35#37;"}',
+          '  root_ifTrue_ifTrue["has form"]',
+          '  root_ifTrue_ifFalse["is signed"]',
+          '  root_ifTrue_passed(["passed"])',
+          '  root_ifTrue_failed(["failed"])',
+          '  root_ifFalse(["failed"])',
+          "  input --> root",
+          '  root -->|"yes"| root_ifTrue',
+          '  root_ifTrue -->|"yes"| root_ifTrue_ifTrue',
+          '  root_ifTrue -->|"no"| root_ifTrue_ifFalse',
+          '  root_ifTrue_ifTrue -->|"pass"| root_ifTrue_passed',
+          '  root_ifTrue_ifFalse -->|"pass"| root_ifTrue_passed',
+          '  root_ifTrue_ifTrue -.->|"fail"| root_ifTrue_failed',
+          '  root_ifTrue_ifFalse -.->|"fail"| root_ifTrue_failed',
+          '  root -->|"no"| root_ifFalse',
+        ].join("\n"),
+      );
+      expect(toMermaid(toolkitParent)).toBe(
+        [
+          "flowchart TD",
+          "  input([input])",
+          '  root{"debt to income above 50#37;"}',
+          '  root_ifTrue{"debt to income above 35#37;"}',
+          '  root_ifTrue_ifTrue["has form"]',
+          '  root_ifTrue_ifFalse["is signed"]',
+          '  root_ifFalse(["failed"])',
+          '  outcome(["failed / passed"])',
+          "  input --> root",
+          '  root -->|"yes"| root_ifTrue',
+          '  root_ifTrue -->|"yes"| root_ifTrue_ifTrue',
+          '  root_ifTrue -->|"no"| root_ifTrue_ifFalse',
+          '  root -->|"no"| root_ifFalse',
+          "  root_ifTrue_ifTrue --> outcome",
+          "  root_ifTrue_ifFalse --> outcome",
+        ].join("\n"),
+      );
+    });
+
+    it("draws a rule match case mapped, a toolkit match case open", () => {
+      type Claim = App & { kind: string };
+      const byKind = named("claim kind", (claim: Claim) => claim.kind);
+      const ruleSide = match(byKind, { home: hasForm }, isSigned);
+      const toolkitSide = paperwork.match(
+        byKind,
+        { home: named("has form", formDecision) },
+        named("is signed", signedDecision),
+      );
+      const ruleParent = paperwork.match(byKind, { auto: ruleSide }, "failed");
+      const toolkitParent = paperwork.match(
+        byKind,
+        { auto: toolkitSide },
+        "failed",
+      );
+
+      expect(toGraph(ruleParent).root).toStrictEqual(
+        toGraph(toolkitParent).root,
+      );
+      expect(toMermaid(ruleParent)).toBe(
+        [
+          "flowchart TD",
+          "  input([input])",
+          '  root{"claim kind"}',
+          '  root_cases_0{"claim kind"}',
+          '  root_cases_0_cases_0["has form"]',
+          '  root_cases_0_default["is signed"]',
+          '  root_cases_0_passed(["passed"])',
+          '  root_cases_0_failed(["failed"])',
+          '  root_default(["failed"])',
+          "  input --> root",
+          '  root -->|"auto"| root_cases_0',
+          '  root_cases_0 -->|"home"| root_cases_0_cases_0',
+          '  root_cases_0 -->|"default"| root_cases_0_default',
+          '  root_cases_0_cases_0 -->|"pass"| root_cases_0_passed',
+          '  root_cases_0_default -->|"pass"| root_cases_0_passed',
+          '  root_cases_0_cases_0 -.->|"fail"| root_cases_0_failed',
+          '  root_cases_0_default -.->|"fail"| root_cases_0_failed',
+          '  root -->|"default"| root_default',
+        ].join("\n"),
+      );
+      expect(toMermaid(toolkitParent)).toBe(
+        [
+          "flowchart TD",
+          "  input([input])",
+          '  root{"claim kind"}',
+          '  root_cases_0{"claim kind"}',
+          '  root_cases_0_cases_0["has form"]',
+          '  root_cases_0_default["is signed"]',
+          '  root_default(["failed"])',
+          '  outcome(["failed / passed"])',
+          "  input --> root",
+          '  root -->|"auto"| root_cases_0',
+          '  root_cases_0 -->|"home"| root_cases_0_cases_0',
+          '  root_cases_0 -->|"default"| root_cases_0_default',
+          '  root -->|"default"| root_default',
+          "  root_cases_0_cases_0 --> outcome",
+          "  root_cases_0_default --> outcome",
+        ].join("\n"),
+      );
+    });
   });
 });
