@@ -122,6 +122,7 @@ const composite = new Set<string>([
   "not",
   "fallback",
   "field",
+  "mapOutcome",
 ]);
 
 const isLeaf = (node: GraphNode) => !composite.has(node.kind);
@@ -335,6 +336,50 @@ const drawOutcome = (node: NodeOf<"outcome">, { id, text }: Ctx): Fragment =>
     exits: [{ id, ends: true }],
   });
 
+/**
+ * The rule, then its exits to the `passed` outcome and its fail ports to the
+ * `failed` one. A labelled port keeps its label; a stadium no port reaches is
+ * not drawn.
+ */
+const drawMapOutcome = (
+  node: NodeOf<"mapOutcome">,
+  { id, text, sub }: Ctx,
+): Fragment => {
+  const part = sub(node.rule);
+  const ends = [
+    {
+      ports: part.exits,
+      end: `${id}_passed`,
+      outcome: node.passed,
+      arrow: "-->",
+      label: "pass",
+    },
+    {
+      ports: part.fails,
+      end: `${id}_failed`,
+      outcome: node.failed,
+      arrow: "-.->",
+      label: "fail",
+    },
+  ].filter(({ ports }) => ports.length > 0);
+  return fragment({
+    nodes: [
+      ...part.nodes,
+      ...ends.map(
+        ({ end, outcome }) => `  ${end}(["${escapeLabel(text(outcome))}"])`,
+      ),
+    ],
+    edges: [
+      ...part.edges,
+      ...ends.flatMap(({ ports, end, arrow, label }) =>
+        linkAll(ports, end, arrow, label),
+      ),
+    ],
+    entry: part.entry,
+    exits: ends.map(({ end }) => ({ id: end, ends: true })),
+  });
+};
+
 const drawLeaf = (node: NodeOf<"rule">, { id, text, badges }: Ctx): Fragment =>
   fragment({
     nodes: [box(id, withBadges(text(node.label), badges))],
@@ -375,6 +420,8 @@ const draw = (
       return drawEffect(node, ctx);
     case "outcome":
       return drawOutcome(node, ctx);
+    case "mapOutcome":
+      return drawMapOutcome(node, ctx);
     default:
       // Every other kind is a leaf rule, including kinds this printer does not know.
       return drawLeaf(node, ctx);
