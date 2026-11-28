@@ -498,6 +498,75 @@ describe("toGraph on a toolkit mapOutcome", () => {
     });
   });
 
+  it("keeps a toolkit step of the wrapped rule a leaf", () => {
+    // A toolkit whose outcomes are all rule outcomes type-checks as a Rule.
+    const passing = defineOutcomes(["passed"], { onError: "passed" });
+    const pipeline = pipeRules([
+      passing.mapOutcome(checks, { failed: "passed" }),
+    ]);
+    const { graph, decisionIds } = buildGraph(
+      credit.mapOutcome(pipeline, { failed: "declined" }),
+    );
+
+    expect(graph.root).toStrictEqual({
+      id: "root",
+      kind: "mapOutcome",
+      rule: {
+        id: "root.rule",
+        kind: "sequence",
+        via: "pipeRules",
+        steps: [{ id: "root.rule.steps.0", kind: "rule", label: "rule #1" }],
+      },
+      passed: "approved",
+      failed: "declined",
+    });
+    expect([...decisionIds]).toEqual(["root"]);
+  });
+
+  it("keeps the tree of another toolkit's decision it wraps", () => {
+    // The spec keeps the child tree in the JSON; G4b draws it as one box.
+    const paperwork = defineOutcomes(["failed", "passed"], {
+      onError: "failed",
+    });
+    const paperworkCheck = paperwork.ifElse(above(50), "failed", "passed");
+    const { graph, decisionIds } = buildGraph(
+      credit.mapOutcome(paperworkCheck, { failed: "declined" }),
+    );
+
+    expect(graph.root).toMatchObject({
+      rule: {
+        id: "root.rule",
+        kind: "branch",
+        test: "debt to income above 50%",
+        ifTrue: { kind: "outcome", outcome: "failed" },
+        ifFalse: { kind: "outcome", outcome: "passed" },
+      },
+    });
+    expect([...decisionIds]).toEqual(["root", "root.rule"]);
+  });
+
+  it("keeps a toolkit step a leaf in a rule side of a binary toolkit", () => {
+    const paperwork = defineOutcomes(["failed", "passed"], {
+      onError: "failed",
+    });
+    const passing = defineOutcomes(["passed"], { onError: "passed" });
+    const forms = pipeRules<App>([
+      passing.ifElse(() => true, "passed", "passed"),
+    ]);
+    const { graph, decisionIds } = buildGraph(
+      paperwork.ifElse(above(50), forms, "passed"),
+    );
+
+    expect(graph.root).toMatchObject({
+      ifTrue: {
+        id: "root.ifTrue",
+        kind: "sequence",
+        steps: [{ id: "root.ifTrue.steps.0", kind: "rule", label: "rule #1" }],
+      },
+    });
+    expect([...decisionIds]).toEqual(["root"]);
+  });
+
   it("never runs the rule", () => {
     const rule = vi.fn(() => pass());
     toGraph(credit.mapOutcome(rule, { failed: "declined" }));

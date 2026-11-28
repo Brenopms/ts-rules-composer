@@ -195,6 +195,27 @@ describe("toMermaid on a toolkit mapOutcome", () => {
     );
   });
 
+  it("draws a toolkit step of the wrapped rule as one box with a fail port", () => {
+    // A toolkit whose outcomes are all rule outcomes type-checks as a Rule.
+    const passing = defineOutcomes(["passed"], { onError: "passed" });
+    const pipeline = pipeRules([
+      passing.mapOutcome(hasIncome, { failed: "passed" }),
+    ]);
+
+    expect(toMermaid(credit.mapOutcome(pipeline, { failed: "declined" }))).toBe(
+      [
+        "flowchart TD",
+        "  input([input])",
+        '  root_rule_steps_0["rule #35;1"]',
+        '  root_passed(["approved"])',
+        '  root_failed(["declined"])',
+        "  input --> root_rule_steps_0",
+        '  root_rule_steps_0 -->|"pass"| root_passed',
+        '  root_rule_steps_0 -.->|"fail"| root_failed',
+      ].join("\n"),
+    );
+  });
+
   it("ends both mapped paths under a toolkit branch, with no terminal", () => {
     const policy = credit.ifElse(
       above(50),
