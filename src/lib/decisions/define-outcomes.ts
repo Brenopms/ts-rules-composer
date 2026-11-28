@@ -344,7 +344,7 @@ export const defineOutcomes = <const T extends readonly [string, ...string[]]>(
     local: O | undefined,
   ) => {
     const resolver = resolverClass(supplied);
-    // Only precedence stops early, and only when children run in order.
+    // Only sequential precedence has a known stop outcome to display.
     const stops = mode === "sequential" && resolver === "precedence";
     return {
       kind: "combine" as const,

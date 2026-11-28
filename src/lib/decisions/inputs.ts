@@ -61,8 +61,9 @@ export const toDecision = <O extends string, TInput, TContext>(
 
 /**
  * `match` cases: validates every own case (symbol and non-enumerable keys
- * included) and copies them into a null-prototype table, so later changes
- * to `cases` change nothing.
+ * included) and copies them into a frozen null-prototype table, so later
+ * changes to `cases`, or to the graph node that shares the table, change
+ * nothing.
  */
 export const toCaseTable = <O extends string, TInput, TContext>(
   set: OutcomeSet<O>,
@@ -82,7 +83,7 @@ export const toCaseTable = <O extends string, TInput, TContext>(
       cases[key] as Branch<TInput, O, TContext>,
     );
   }
-  return table;
+  return Object.freeze(table);
 };
 
 /**
@@ -114,17 +115,22 @@ export const toMapping = <O extends string>(
   return { failed, passed };
 };
 
-/** `combine`/`combineAll` children: a non-empty copy holding only decision functions. */
+/**
+ * `combine`/`combineAll` children: a non-empty copy holding only decision
+ * functions. Frozen, because the run and the graph node share it.
+ */
 export const toChildren = <O extends string, TInput, TContext>(
   combinator: string,
   decisions: Decisions<TInput, O, TContext>,
 ): Decisions<TInput, O, TContext> =>
-  toList(decisions, `${combinator}: decisions`, (decision, at) => {
-    if (typeof decision !== "function") {
-      throw new TypeError(`${at} must be a decision function`);
-    }
-    return decision as Decision<TInput, O, TContext>;
-  }) as unknown as Decisions<TInput, O, TContext>;
+  Object.freeze(
+    toList(decisions, `${combinator}: decisions`, (decision, at) => {
+      if (typeof decision !== "function") {
+        throw new TypeError(`${at} must be a decision function`);
+      }
+      return decision as Decision<TInput, O, TContext>;
+    }),
+  ) as unknown as Decisions<TInput, O, TContext>;
 
 /** A promise is malformed here; its rejection is marked handled. */
 const isFinalResult = expectBoolean("resolver.isFinal", {

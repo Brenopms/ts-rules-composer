@@ -406,6 +406,22 @@ describe("toGraph on a toolkit match", () => {
         outcome: "approved",
       });
     });
+
+    it("keeps the raw node's case table from changing which case runs", async () => {
+      const employment = credit.match(
+        byEmployment,
+        { employed: "approved" },
+        "review",
+      );
+      const node = readNode(employment) as { cases: Record<string, unknown> };
+
+      expect(
+        Reflect.set(node.cases, "employed", () => credit.outcome("declined")),
+      ).toBe(false);
+      expect(await employment({ employment: "employed" })).toEqual({
+        outcome: "approved",
+      });
+    });
   });
 });
 
@@ -897,6 +913,21 @@ describe("toGraph on a toolkit combine", () => {
       expect(await policy({ debtToIncome: 0 })).toEqual({ outcome: "review" });
       expect(declining).not.toHaveBeenCalled();
     });
+
+    it.each(["combine", "combineAll"] as const)(
+      "keeps the raw node's %s children from changing which child runs",
+      async (builder) => {
+        const declining = vi.fn(() => credit.outcome("declined"));
+        const policy = credit[builder]([employment]);
+        const node = readNode(policy) as { decisions: readonly unknown[] };
+
+        expect(Reflect.set(node.decisions, 0, declining)).toBe(false);
+        expect(await policy({ debtToIncome: 0 })).toEqual({
+          outcome: "review",
+        });
+        expect(declining).not.toHaveBeenCalled();
+      },
+    );
   });
 });
 
