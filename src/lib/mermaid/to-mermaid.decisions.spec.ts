@@ -537,6 +537,33 @@ describe("toMermaid on a raw Rule child of a binary toolkit", () => {
     );
   });
 
+  it("maps a raw Rule default of a toolkit match, drawing no failed end for a tap", () => {
+    const byKind = named(
+      "claim kind",
+      (claim: App & { kind: string }) => claim.kind,
+    );
+    const check = paperwork.match(
+      byKind,
+      { home: "passed" },
+      tap(named("log", () => undefined)),
+    );
+
+    expect(toMermaid(check)).toBe(
+      [
+        "flowchart TD",
+        "  input([input])",
+        '  root{"claim kind"}',
+        '  root_cases_0(["passed"])',
+        '  root_default("log")',
+        '  root_default_passed(["passed"])',
+        "  input --> root",
+        '  root -->|"home"| root_cases_0',
+        '  root -->|"default"| root_default',
+        '  root_default -->|"pass"| root_default_passed',
+      ].join("\n"),
+    );
+  });
+
   describe("paired with a toolkit node of the same public shape", () => {
     it("draws a rule ifElse side mapped, a toolkit ifElse side open", () => {
       const ruleSide = ifElse(above(35), hasForm, isSigned);
