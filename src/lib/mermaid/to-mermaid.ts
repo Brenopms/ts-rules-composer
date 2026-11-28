@@ -128,6 +128,7 @@ const composite = new Set<string>([
   "fallback",
   "field",
   "mapOutcome",
+  "combine",
 ]);
 
 const isLeaf = (node: GraphNode) => !composite.has(node.kind);
@@ -392,6 +393,57 @@ const mapEnds = (
   });
 };
 
+const resolverText: Record<NodeOf<"combine">["resolver"], string> = {
+  precedence: "strongest wins",
+  runEveryCheck: "strongest wins, runs every check",
+  custom: "custom resolver",
+};
+
+const modeText = (node: NodeOf<"combine">) => {
+  if (node.mode === "parallel") {
+    return "parallel";
+  }
+  return node.stopsAt === undefined
+    ? "in order"
+    : `in order, stops at ${node.stopsAt}`;
+};
+
+/** How the combine merges and runs: the merge node itself is always `merge`. */
+const combineTitle = (node: NodeOf<"combine">) =>
+  `combine: ${resolverText[node.resolver]}, ${modeText(node)}`;
+
+/**
+ * A fork and a merge around the children. Their outcomes are not final, so
+ * every exit, ending or not, joins the merge, whose exit stays open.
+ */
+const drawCombine = (
+  node: NodeOf<"combine">,
+  { id, text, side }: Ctx,
+): Fragment => {
+  const parts = node.decisions.map(side);
+  const fork = `${id}_in`;
+  const merge = `${id}_out`;
+  // Sequential edges carry the run order.
+  const forkPort = (index: number): Port =>
+    node.mode === "sequential"
+      ? { id: fork, label: `${index + 1}` }
+      : { id: fork };
+  return fragment({
+    nodes: group(id, text(combineTitle(node)), [
+      `  ${fork}(("fork"))`,
+      ...parts.flatMap((part) => part.nodes),
+      `  ${merge}(("merge"))`,
+    ]),
+    edges: parts.flatMap((part, index) => [
+      link(forkPort(index), part.entry),
+      ...part.edges,
+      ...linkAll(part.exits, merge),
+    ]),
+    entry: fork,
+    exits: [{ id: merge }],
+  });
+};
+
 /** The label a toolkit node's root already has. */
 const rootLabel = (node: GraphNode) => {
   switch (node.kind) {
@@ -399,6 +451,8 @@ const rootLabel = (node: GraphNode) => {
       return node.test;
     case "switch":
       return node.selector;
+    case "combine":
+      return combineTitle(node);
     default:
       return "decision";
   }
@@ -482,6 +536,8 @@ const draw = (
       return drawOutcome(node, ctx);
     case "mapOutcome":
       return drawMapOutcome(node, ctx);
+    case "combine":
+      return drawCombine(node, ctx);
     default:
       // Every other kind is a leaf rule, including kinds this printer does not know.
       return drawLeaf(node, ctx);

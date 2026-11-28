@@ -36,13 +36,6 @@ export const suppliedOnError = <O extends string>(
   return value;
 };
 
-/** The combinator's `onError`: its override (validated now), else the toolkit's. */
-export const localOnError = <O extends string>(
-  set: OutcomeSet<O>,
-  combinator: string,
-  override?: Override<O>,
-): O => suppliedOnError(set, combinator, override) ?? set.onError;
-
 /** A bare-string branch becomes a constant decision, validated now, recorded as an outcome leaf. */
 export const toDecision = <O extends string, TInput, TContext>(
   set: OutcomeSet<O>,

@@ -1,10 +1,15 @@
-import { attachNode, type DecisionMarker } from "../graph/node";
+import {
+  attachNode,
+  type CombineMode,
+  type DecisionMarker,
+  type Fn,
+  type ResolverClass,
+} from "../graph/node";
 import type { Decision, DecisionResult, Predicate, Resolver } from "../types";
 import { branch } from "./branch";
 import { foldParallel, foldSequential } from "./combine";
 import { checkFunction, display, isObject, toList } from "./guards";
 import {
-  localOnError,
   notDeclared,
   type OutcomeSet,
   suppliedOnError,
@@ -320,6 +325,37 @@ export const defineOutcomes = <const T extends readonly [string, ...string[]]>(
   const resolvers = builtInResolvers(declared);
   const precedence = resolvers.strongestWins;
 
+  /** Classifies the reference as supplied: a checked wrapper would always be `custom`. */
+  const resolverClass = (supplied: unknown): ResolverClass => {
+    if (supplied === undefined || supplied === precedence) {
+      return "precedence";
+    }
+    if (supplied === resolvers.runEveryCheck) {
+      return "runEveryCheck";
+    }
+    return "custom";
+  };
+
+  /** The graph node of a `combine`/`combineAll`, sharing the children the run uses. */
+  const combineNode = (
+    mode: CombineMode,
+    supplied: unknown,
+    children: readonly Fn[],
+    local: O | undefined,
+  ) => {
+    const resolver = resolverClass(supplied);
+    // Only precedence stops early, and only when children run in order.
+    const stops = mode === "sequential" && resolver === "precedence";
+    return {
+      kind: "combine" as const,
+      mode,
+      resolver,
+      ...(stops ? { stopsAt: declared[0] } : {}),
+      decisions: children,
+      decision: markerFor(local),
+    };
+  };
+
   /**
    * Check for child decisions: an own `outcome` key holding a declared label.
    * A caught failure (a declared `"failed"` with an own `caughtCause`) throws
@@ -464,15 +500,24 @@ export const defineOutcomes = <const T extends readonly [string, ...string[]]>(
     },
     combine: (decisions, options) => {
       const children = toChildren("combine", decisions);
-      const resolver = toResolver(set, options?.resolver, precedence);
-      const fallback = localOnError(set, "combine", options);
-      return folding(children, foldSequential, resolver, fallback);
+      // One read of each option serves both the run and the graph node.
+      const supplied = options?.resolver;
+      const resolver = toResolver(set, supplied, precedence);
+      const local = suppliedOnError(set, "combine", options);
+      return attachNode(
+        folding(children, foldSequential, resolver, local ?? onError),
+        combineNode("sequential", supplied, children, local),
+      );
     },
     combineAll: (decisions, options) => {
       const children = toChildren("combineAll", decisions);
-      const resolver = toMerger(set, options?.resolver, precedence);
-      const fallback = localOnError(set, "combineAll", options);
-      return folding(children, foldParallel, resolver, fallback);
+      const supplied = options?.resolver;
+      const resolver = toMerger(set, supplied, precedence);
+      const local = suppliedOnError(set, "combineAll", options);
+      return attachNode(
+        folding(children, foldParallel, resolver, local ?? onError),
+        combineNode("parallel", supplied, children, local),
+      );
     },
     mapOutcome: (rule, mapping, override) => {
       checkFunction(rule, "mapOutcome: rule");
