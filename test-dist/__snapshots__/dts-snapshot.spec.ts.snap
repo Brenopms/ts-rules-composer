@@ -1097,6 +1097,14 @@ type GraphNode = {
   outcome: string;
 } | {
   id: string;
+  kind: "mapOutcome";
+  rule: GraphNode;
+  /** The outcome a pass gives (the default already applied). */
+  passed: string;
+  /** The outcome an unmarked \`failed\` gives. */
+  failed: string;
+} | {
+  id: string;
   kind: "switch";
   selector: string;
   /** In \`Reflect.ownKeys\` order; symbol keys appear as \`Symbol(desc)\`. */
@@ -2373,6 +2381,14 @@ type GraphNode = {
   id: string;
   kind: "outcome";
   outcome: string;
+} | {
+  id: string;
+  kind: "mapOutcome";
+  rule: GraphNode;
+  /** The outcome a pass gives (the default already applied). */
+  passed: string;
+  /** The outcome an unmarked \`failed\` gives. */
+  failed: string;
 } | {
   id: string;
   kind: "switch";

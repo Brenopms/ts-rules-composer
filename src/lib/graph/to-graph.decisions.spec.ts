@@ -2,10 +2,12 @@ import { describe, expect, it, vi } from "vitest";
 import {
   type Decision,
   defineOutcomes,
+  fail,
   ifElse,
   named,
   pass,
   pipeRules,
+  type Rule,
 } from "../index";
 import { attachNode, readNode } from "./node";
 import { buildGraph, toGraph } from "./to-graph";
@@ -400,6 +402,176 @@ describe("toGraph on a toolkit match", () => {
       ).toHaveLength(1);
       expect(await employment({ employment: "employed" })).toEqual({
         outcome: "approved",
+      });
+    });
+  });
+});
+
+describe("toGraph on a toolkit mapOutcome", () => {
+  const hasIncome: Rule<App> = named("has income", (app: App) =>
+    app.debtToIncome >= 0 ? pass() : fail("no income"),
+  );
+  const notSanctioned: Rule<App> = named("not sanctioned", () => pass());
+  const checks = pipeRules([hasIncome, notSanctioned]);
+
+  it("describes the rule's own graph with the resolved mapping", () => {
+    expect(
+      toGraph(credit.mapOutcome(checks, { failed: "declined" })),
+    ).toStrictEqual({
+      version: 2,
+      root: {
+        id: "root",
+        kind: "mapOutcome",
+        rule: {
+          id: "root.rule",
+          kind: "sequence",
+          via: "pipeRules",
+          steps: [
+            { id: "root.rule.steps.0", kind: "rule", label: "has income" },
+            { id: "root.rule.steps.1", kind: "rule", label: "not sanctioned" },
+          ],
+        },
+        passed: "approved",
+        failed: "declined",
+      },
+      outcomes: ["declined", "review", "approved"],
+      onError: "review",
+    });
+  });
+
+  it("keeps an explicit passed", () => {
+    expect(
+      toGraph(
+        credit.mapOutcome(checks, { failed: "declined", passed: "review" }),
+      ).root,
+    ).toMatchObject({ passed: "review", failed: "declined" });
+  });
+
+  it("labels unnamed leaves of the rule `rule #n`", () => {
+    const anonymous = [(_app: App) => pass()][0] as Rule<App>;
+
+    expect(
+      toGraph(credit.mapOutcome(anonymous, { failed: "declined" })).root,
+    ).toMatchObject({ rule: { kind: "rule", label: "rule #1" } });
+  });
+
+  it("reads the override once, for both the run and the raw node", async () => {
+    const { override, read } = shiftingOverride();
+    const decide = credit.mapOutcome(
+      () => {
+        throw new Error("rule down");
+      },
+      { failed: "approved" },
+      override,
+    );
+
+    expect(await decide({ debtToIncome: 0 })).toEqual({ outcome: "declined" });
+    expect(readNode(decide)).toMatchObject({
+      decision: { onError: "review", localOnError: "declined" },
+    });
+    expect(toGraph(decide).onError).toBe("review");
+    expect(read).toHaveBeenCalledOnce();
+  });
+
+  it("lists a mapOutcome in decisionIds", () => {
+    const policy = credit.ifElse(
+      above(50),
+      "declined",
+      credit.mapOutcome(checks, { failed: "review" }),
+    );
+
+    expect([...buildGraph(policy).decisionIds]).toEqual([
+      "root",
+      "root.ifFalse",
+    ]);
+  });
+
+  it("keeps a toolkit mapOutcome inside a rule pipeline a leaf", () => {
+    // A toolkit whose outcomes are all rule outcomes type-checks as a Rule.
+    const passing = defineOutcomes(["passed"], { onError: "passed" });
+    const pipeline = pipeRules([
+      passing.mapOutcome(checks, { failed: "passed" }),
+    ]);
+
+    expect(toGraph(pipeline).root).toMatchObject({
+      steps: [{ kind: "rule", label: "rule #1" }],
+    });
+  });
+
+  it("never runs the rule", () => {
+    const rule = vi.fn(() => pass());
+    toGraph(credit.mapOutcome(rule, { failed: "declined" }));
+
+    expect(rule).not.toHaveBeenCalled();
+  });
+
+  describe("read-once capture", () => {
+    it("ignores a mapping changed after construction, in the graph and a run", async () => {
+      const mapping: { failed: "declined" | "review" | "approved" } = {
+        failed: "declined",
+      };
+      const decide = credit.mapOutcome(() => fail("no income"), mapping);
+      mapping.failed = "approved";
+
+      expect(toGraph(decide).root).toMatchObject({ failed: "declined" });
+      expect(await decide({ debtToIncome: 0 })).toEqual({
+        outcome: "declined",
+      });
+    });
+
+    it("reads each mapping property once, across construction, graph and run", async () => {
+      const read = vi.fn(() => "declined" as const);
+      const mapping = {
+        get failed() {
+          return read();
+        },
+      };
+      const decide = credit.mapOutcome(() => fail("no income"), mapping);
+      const graph = toGraph(decide);
+
+      expect(await decide({ debtToIncome: 0 })).toEqual({
+        outcome: "declined",
+      });
+      expect(graph.root).toMatchObject({ failed: "declined" });
+      expect(read).toHaveBeenCalledOnce();
+    });
+  });
+
+  // The drawn `fail` edge is an unmarked "failed" from the wrapped callable
+  // (spec review finding 1): not always a business failure.
+  describe("the fail edge", () => {
+    const mapping = { failed: "declined" } as const;
+
+    it("is not taken by a marked failure: that gives the outer onError", async () => {
+      const outage = pipeRules<App>([
+        () => {
+          throw new Error("bureau down");
+        },
+      ]);
+      const decide = credit.mapOutcome(outage, mapping);
+
+      expect(toGraph(decide).root).toMatchObject({ failed: "declined" });
+      expect(await decide({ debtToIncome: 0 })).toEqual({ outcome: "review" });
+    });
+
+    it("is taken by a nested binary toolkit's outage, which is an unmarked failed", async () => {
+      const paperwork = defineOutcomes(["failed", "passed"], {
+        onError: "failed",
+      });
+      const paperworkCheck = paperwork.ifElse(
+        () => {
+          throw new Error("forms service down");
+        },
+        "passed",
+        "passed",
+      );
+      const decide = credit.mapOutcome(paperworkCheck, mapping);
+
+      expect(await paperworkCheck({ debtToIncome: 0 })).toEqual({
+        outcome: "failed",
+      });
+      expect(await decide({ debtToIncome: 0 })).toEqual({
+        outcome: "declined",
       });
     });
   });

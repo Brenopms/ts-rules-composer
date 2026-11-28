@@ -72,6 +72,14 @@ export type RawNode =
       outcome: string;
     }
   | {
+      /** A toolkit's `mapOutcome`: the wrapped rule as passed in, and the resolved mapping. */
+      kind: "mapOutcome";
+      rule: Fn;
+      passed: string;
+      failed: string;
+      decision: DecisionMarker;
+    }
+  | {
       kind: "switch";
       selector: Fn;
       /** Copy of the cases object, keyed as `match` received it. */
@@ -138,6 +146,15 @@ export type GraphNode =
       ifFalse?: GraphNode;
     }
   | { id: string; kind: "outcome"; outcome: string }
+  | {
+      id: string;
+      kind: "mapOutcome";
+      rule: GraphNode;
+      /** The outcome a pass gives (the default already applied). */
+      passed: string;
+      /** The outcome an unmarked `failed` gives. */
+      failed: string;
+    }
   | {
       id: string;
       kind: "switch";

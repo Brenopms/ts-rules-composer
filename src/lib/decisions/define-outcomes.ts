@@ -481,18 +481,29 @@ export const defineOutcomes = <const T extends readonly [string, ...string[]]>(
         mapping,
         declared[declared.length - 1] as O,
       );
-      const fallback = localOnError(set, "mapOutcome", override);
-      return async (input, context) => {
-        const source = await runSafely(
-          () => rule(input, context),
-          toRuleOutcome,
-          hook,
-        );
-        if (!source.ok) {
-          return { outcome: fallback };
-        }
-        return { outcome: target[source.value] };
-      };
+      const local = suppliedOnError(set, "mapOutcome", override);
+      const fallback = local ?? onError;
+      // The node takes the checked mapping, so the graph never reads `mapping` again.
+      return attachNode(
+        async (input, context) => {
+          const source = await runSafely(
+            () => rule(input, context),
+            toRuleOutcome,
+            hook,
+          );
+          if (!source.ok) {
+            return { outcome: fallback };
+          }
+          return { outcome: target[source.value] };
+        },
+        {
+          kind: "mapOutcome",
+          rule,
+          passed: target.passed,
+          failed: target.failed,
+          decision: markerFor(local),
+        },
+      );
     },
   };
   return Object.freeze(toolkit);

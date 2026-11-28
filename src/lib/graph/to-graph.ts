@@ -81,6 +81,15 @@ const createBuilder = (mode: Role) => {
       }
       case "outcome":
         return { id, kind: "outcome", outcome: raw.outcome };
+      case "mapOutcome":
+        decisionIds.add(id);
+        return {
+          id,
+          kind: "mapOutcome",
+          rule: build(raw.rule, `${id}.rule`),
+          passed: raw.passed,
+          failed: raw.failed,
+        };
       case "all":
       case "any":
         return {
