@@ -142,9 +142,9 @@ const createBuilder = () => {
           kind: "decorator",
           decorator: raw.decorator,
           params: { ...raw.params },
+          // The wrapped function is a rule: it takes the rule role, whatever the decorator's position.
           rule: build(raw.rule, `${id}.rule`, {
             hint: typeof debugName === "string" ? debugName : hint,
-            role,
           }),
         };
       }

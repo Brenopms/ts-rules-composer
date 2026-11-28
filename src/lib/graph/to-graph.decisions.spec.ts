@@ -8,6 +8,7 @@ import {
   pass,
   pipeRules,
   type Rule,
+  withTimeout,
 } from "../index";
 import { attachNode, readNode } from "./node";
 import { buildGraph, toGraph } from "./to-graph";
@@ -562,6 +563,31 @@ describe("toGraph on a toolkit mapOutcome", () => {
         id: "root.ifTrue",
         kind: "sequence",
         steps: [{ id: "root.ifTrue.steps.0", kind: "rule", label: "rule #1" }],
+      },
+    });
+    expect([...decisionIds]).toEqual(["root"]);
+  });
+
+  it("labels the rule a decorator wraps in a binary toolkit side `rule #n`", () => {
+    const paperwork = defineOutcomes(["failed", "passed"], {
+      onError: "failed",
+    });
+    const passing = defineOutcomes(["passed"], { onError: "passed" });
+    const timed = withTimeout<App, string, unknown>(
+      passing.ifElse(() => true, "passed", "passed"),
+      5,
+      "timeout",
+    );
+    const { graph, decisionIds } = buildGraph(
+      paperwork.ifElse(above(50), timed, "passed"),
+    );
+
+    expect(graph.root).toMatchObject({
+      ifTrue: {
+        id: "root.ifTrue",
+        kind: "decorator",
+        decorator: "timeout",
+        rule: { id: "root.ifTrue.rule", kind: "rule", label: "rule #1" },
       },
     });
     expect([...decisionIds]).toEqual(["root"]);
