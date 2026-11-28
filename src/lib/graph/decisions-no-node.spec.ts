@@ -5,7 +5,7 @@ import { readNode } from "./node";
 /**
  * Decision combinators not yet recorded attach no graph metadata
  * (SPEC-decisions, assumption 8); `decision-graph` adds the nodes one kind at
- * a time (`ifElse` and `match` are in `to-graph.decisions.spec.ts`). Lives outside
+ * a time (`ifElse`, `match` and `mapOutcome` are in `to-graph.decisions.spec.ts`). Lives outside
  * `decisions/` so that module never imports `graph/`.
  */
 describe("decision combinators attach no graph node", () => {
@@ -23,15 +23,5 @@ describe("decision combinators attach no graph node", () => {
     expect(readNode(credit.combineAll([() => ({ outcome: "review" })]))).toBe(
       undefined,
     );
-  });
-
-  it("mapOutcome", () => {
-    expect(
-      readNode(
-        credit.mapOutcome(() => ({ outcome: "passed" }), {
-          failed: "declined",
-        }),
-      ),
-    ).toBe(undefined);
   });
 });

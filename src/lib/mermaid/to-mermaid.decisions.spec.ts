@@ -2,10 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
   type Decision,
   defineOutcomes,
+  fail,
   ifElse,
   named,
+  not,
   pass,
   pipeRules,
+  type Rule,
+  tap,
 } from "../index";
 import { toMermaid } from "./to-mermaid";
 
@@ -93,6 +97,161 @@ describe("toMermaid on a toolkit match", () => {
     expect(toMermaid(employment)).toContain(
       '  root -->|"x#34;#124;#62; evil"| root_cases_0',
     );
+  });
+});
+
+describe("toMermaid on a toolkit mapOutcome", () => {
+  const hasIncome: Rule<App> = named("has income", (app: App) =>
+    app.debtToIncome >= 0 ? pass() : fail("no income"),
+  );
+  const notSanctioned: Rule<App> = named("not sanctioned", () => pass());
+
+  it("draws the rule, then pass and fail edges to the mapped stadiums", () => {
+    const decide = credit.mapOutcome(pipeRules([hasIncome, notSanctioned]), {
+      failed: "declined",
+    });
+
+    expect(toMermaid(decide)).toBe(
+      [
+        "flowchart TD",
+        "  input([input])",
+        '  root_rule_steps_0["has income"]',
+        '  root_rule_steps_1["not sanctioned"]',
+        '  root_passed(["approved"])',
+        '  root_failed(["declined"])',
+        "  input --> root_rule_steps_0",
+        "  root_rule_steps_0 --> root_rule_steps_1",
+        '  root_rule_steps_1 -->|"pass"| root_passed',
+        '  root_rule_steps_0 -.->|"fail"| root_failed',
+        '  root_rule_steps_1 -.->|"fail"| root_failed',
+      ].join("\n"),
+    );
+  });
+
+  it("keeps a not's yes/no labels on the mapped edges", () => {
+    const decide = credit.mapOutcome(not(hasIncome, "has income"), {
+      failed: "review",
+    });
+
+    expect(toMermaid(decide)).toBe(
+      [
+        "flowchart TD",
+        "  input([input])",
+        '  subgraph root_rule_sg["not"]',
+        '  root_rule_rule["has income"]',
+        "  end",
+        '  root_rule_gate{"inner failed?"}',
+        '  root_passed(["approved"])',
+        '  root_failed(["review"])',
+        "  input --> root_rule_rule",
+        "  root_rule_rule --> root_rule_gate",
+        '  root_rule_gate -->|"yes"| root_passed',
+        '  root_rule_gate -.->|"no"| root_failed',
+      ].join("\n"),
+    );
+  });
+
+  it("draws no failed end for an empty pipeRules", () => {
+    const decide = credit.mapOutcome(pipeRules<App>([]), {
+      failed: "declined",
+    });
+
+    expect(toMermaid(decide)).toBe(
+      [
+        "flowchart TD",
+        "  input([input])",
+        '  root_rule("no rules")',
+        '  root_passed(["approved"])',
+        "  input --> root_rule",
+        '  root_rule -->|"pass"| root_passed',
+      ].join("\n"),
+    );
+  });
+
+  it("draws both stadiums over not(tap(...)): exits are structural", () => {
+    // tap always passes, so "declined" is unreachable; no reachability analysis is done.
+    const decide = credit.mapOutcome(
+      not(tap(named("log", () => undefined)), "logged"),
+      {
+        failed: "declined",
+      },
+    );
+
+    expect(toMermaid(decide)).toBe(
+      [
+        "flowchart TD",
+        "  input([input])",
+        '  subgraph root_rule_sg["not"]',
+        '  root_rule_rule("log")',
+        "  end",
+        '  root_rule_gate{"inner failed?"}',
+        '  root_passed(["approved"])',
+        '  root_failed(["declined"])',
+        "  input --> root_rule_rule",
+        "  root_rule_rule --> root_rule_gate",
+        '  root_rule_gate -->|"yes"| root_passed',
+        '  root_rule_gate -.->|"no"| root_failed',
+      ].join("\n"),
+    );
+  });
+
+  it("draws a toolkit step of the wrapped rule as one box with a fail port", () => {
+    // A toolkit whose outcomes are all rule outcomes type-checks as a Rule.
+    const passing = defineOutcomes(["passed"], { onError: "passed" });
+    const pipeline = pipeRules([
+      passing.mapOutcome(hasIncome, { failed: "passed" }),
+    ]);
+
+    expect(toMermaid(credit.mapOutcome(pipeline, { failed: "declined" }))).toBe(
+      [
+        "flowchart TD",
+        "  input([input])",
+        '  root_rule_steps_0["rule #35;1"]',
+        '  root_passed(["approved"])',
+        '  root_failed(["declined"])',
+        "  input --> root_rule_steps_0",
+        '  root_rule_steps_0 -->|"pass"| root_passed',
+        '  root_rule_steps_0 -.->|"fail"| root_failed',
+      ].join("\n"),
+    );
+  });
+
+  it("ends both mapped paths under a toolkit branch, with no terminal", () => {
+    const policy = credit.ifElse(
+      above(50),
+      "declined",
+      credit.mapOutcome(hasIncome, { failed: "review" }),
+    );
+
+    expect(toMermaid(policy)).toBe(
+      [
+        "flowchart TD",
+        "  input([input])",
+        '  root{"debt to income above 50#37;"}',
+        '  root_ifTrue(["declined"])',
+        '  root_ifFalse_rule["has income"]',
+        '  root_ifFalse_passed(["approved"])',
+        '  root_ifFalse_failed(["review"])',
+        "  input --> root",
+        '  root -->|"yes"| root_ifTrue',
+        '  root -->|"no"| root_ifFalse_rule',
+        '  root_ifFalse_rule -->|"pass"| root_ifFalse_passed',
+        '  root_ifFalse_rule -.->|"fail"| root_ifFalse_failed',
+      ].join("\n"),
+    );
+  });
+
+  it("escapes and cuts the mapped outcomes", () => {
+    const hostile = defineOutcomes(['x"]) --> evil', "a fairly long outcome"], {
+      onError: "a fairly long outcome",
+    });
+    const text = toMermaid(
+      hostile.mapOutcome(hasIncome, { failed: 'x"]) --> evil' }),
+      { maxLabelLength: 12 },
+    );
+
+    expect(text).toContain('  root_failed(["x#34;#93;#41; --#62; ev#8230;"])');
+    expect(text).toContain('  root_passed(["a fairly lo#8230;"])');
   });
 });
 

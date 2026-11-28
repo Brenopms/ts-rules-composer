@@ -10,10 +10,19 @@ import {
 } from "./node";
 
 /**
- * What an unlabelled leaf is called (a side of a toolkit node is a decision),
- * and which kind of diagram the root makes.
+ * As a role: what an unlabelled leaf is called (a side of a toolkit node is a
+ * decision). As a mode: whether a toolkit-built node is walked into
+ * (`decision`) or kept a leaf (`rule`).
  */
 type Role = "rule" | "decision";
+
+/**
+ * Where a function sits. `hint` is a label offered by an enclosing
+ * `withDebug`: it names a leaf rule that has no explicit label, ahead of the
+ * function's own name. `mode` holds only for this subtree: a rule combinator
+ * walks its children in rule mode, a toolkit node in decision mode.
+ */
+type Place = { hint?: string; role?: Role; mode?: Role };
 
 /**
  * Builds the public graph. Unlabelled functions get `rule #n` (`decision #n`
@@ -21,27 +30,22 @@ type Role = "rule" | "decision";
  * predicate before its sides) so that the same pipeline always yields the
  * same labels. Also collects the ids of toolkit-built nodes.
  */
-const createBuilder = (mode: Role) => {
+const createBuilder = () => {
   let unlabelled = 0;
   const decisionIds = new Set<string>();
   const labelOf = (fn: Fn, explicit?: string, role: Role = "rule") =>
     explicit ?? usableName(fn) ?? `${role} #${++unlabelled}`;
 
-  /**
-   * `hint` is a label offered by an enclosing `withDebug`: it names a leaf
-   * rule that has no explicit label, ahead of the function's own name.
-   */
   const build = (
     fn: Fn,
     id: string,
-    hint?: string,
-    role: Role = "rule",
+    { hint, role = "rule", mode = "rule" }: Place = {},
   ): GraphNode => {
     const raw = readNode(fn);
     const named = raw?.kind === "rule" ? raw : undefined;
 
     // Any function without a recorded structure is a leaf rule. So is a
-    // toolkit-built node inside a rule graph: rule diagrams stay as they were.
+    // toolkit-built node inside a rule subtree: rule diagrams stay as they were.
     if (!raw || named || (mode === "rule" && markerOf(raw))) {
       return {
         id,
@@ -72,15 +76,26 @@ const createBuilder = (mode: Role) => {
           kind: "branch",
           test,
           ...(raw.ifTrue
-            ? { ifTrue: build(raw.ifTrue, `${id}.ifTrue`, undefined, side) }
+            ? { ifTrue: build(raw.ifTrue, `${id}.ifTrue`, sidePlace(side)) }
             : {}),
           ...(raw.ifFalse
-            ? { ifFalse: build(raw.ifFalse, `${id}.ifFalse`, undefined, side) }
+            ? { ifFalse: build(raw.ifFalse, `${id}.ifFalse`, sidePlace(side)) }
             : {}),
         };
       }
       case "outcome":
         return { id, kind: "outcome", outcome: raw.outcome };
+      case "mapOutcome":
+        decisionIds.add(id);
+        return {
+          id,
+          kind: "mapOutcome",
+          // Walked in decision mode: a rule subtree switches back by itself,
+          // and another toolkit's decision keeps its tree.
+          rule: build(raw.rule, `${id}.rule`, { mode: "decision" }),
+          passed: raw.passed,
+          failed: raw.failed,
+        };
       case "all":
       case "any":
         return {
@@ -127,12 +142,10 @@ const createBuilder = (mode: Role) => {
           kind: "decorator",
           decorator: raw.decorator,
           params: { ...raw.params },
-          rule: build(
-            raw.rule,
-            `${id}.rule`,
-            typeof debugName === "string" ? debugName : hint,
-            role,
-          ),
+          // The wrapped function is a rule: it takes the rule role, whatever the decorator's position.
+          rule: build(raw.rule, `${id}.rule`, {
+            hint: typeof debugName === "string" ? debugName : hint,
+          }),
         };
       }
       case "switch": {
@@ -150,13 +163,12 @@ const createBuilder = (mode: Role) => {
             node: build(
               raw.cases[key] as Fn,
               `${id}.cases.${index}`,
-              undefined,
-              side,
+              sidePlace(side),
             ),
           })),
           ...(raw.default
             ? {
-                default: build(raw.default, `${id}.default`, undefined, side),
+                default: build(raw.default, `${id}.default`, sidePlace(side)),
               }
             : {}),
           ...(raw.defaultError === undefined
@@ -177,6 +189,9 @@ const createBuilder = (mode: Role) => {
 const sideRole = (marker: DecisionMarker | undefined): Role =>
   marker ? "decision" : "rule";
 
+/** A side of a toolkit node is a decision, walked in decision mode; a rule's side is neither. */
+const sidePlace = (side: Role): Place => ({ role: side, mode: side });
+
 /** The root's decision marker: present only for a toolkit-built root. */
 const rootMarker = (fn: Fn) => markerOf(readNode(fn));
 
@@ -189,8 +204,8 @@ export const buildGraph = (
   fn: Fn,
 ): { graph: RuleGraph; decisionIds: ReadonlySet<string> } => {
   const marker = rootMarker(fn);
-  const { build, decisionIds } = createBuilder(marker ? "decision" : "rule");
-  const root = build(fn, "root");
+  const { build, decisionIds } = createBuilder();
+  const root = build(fn, "root", { mode: marker ? "decision" : "rule" });
   const outcomes = marker
     ? { outcomes: [...marker.outcomes], onError: marker.onError }
     : {};
