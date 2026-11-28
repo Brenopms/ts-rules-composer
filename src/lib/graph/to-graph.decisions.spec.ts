@@ -800,6 +800,37 @@ describe("buildGraph (internal)", () => {
     expect(decisionIds.size).toBe(0);
   });
 
+  it("tells a rule side from a toolkit side of the same public shape only by decisionIds", () => {
+    const paperwork = defineOutcomes(["failed", "passed"], {
+      onError: "failed",
+    });
+    const decide: Decision<App, "failed" | "passed"> = () =>
+      paperwork.outcome("passed");
+    const ruleParent = paperwork.ifElse(
+      above(50),
+      ifElse(
+        above(35),
+        named("a", () => pass()),
+        named("b", () => pass()),
+      ),
+      "failed",
+    );
+    const toolkitParent = paperwork.ifElse(
+      above(50),
+      paperwork.ifElse(above(35), named("a", decide), named("b", decide)),
+      "failed",
+    );
+
+    expect(buildGraph(ruleParent).graph).toStrictEqual(
+      buildGraph(toolkitParent).graph,
+    );
+    expect([...buildGraph(ruleParent).decisionIds]).toEqual(["root"]);
+    expect([...buildGraph(toolkitParent).decisionIds]).toEqual([
+      "root",
+      "root.ifTrue",
+    ]);
+  });
+
   it("lists no ids for a rule ifElse with the same shape", () => {
     const rule = ifElse(
       above(50),
