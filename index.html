@@ -74,7 +74,7 @@ body.dark, :root[data-theme="dark"] {
 <li><a href="#comparison-to-other-libraries">Comparison to other libraries</a></li>
 <li><a href="#api-reference">API reference</a></li>
 <li><a href="#cheat-sheet">Cheat sheet</a></li>
-<li><a href="#migrating-from-1x">Migrating from 1.x</a></li>
+<li><a href="#upgrading-from-1x">Upgrading from 1.x</a></li>
 <li><a href="#contributing">Contributing</a></li>
 </ul>
 <h2 id="installation" class="tsd-anchor-link">Installation<a href="#installation" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
@@ -298,7 +298,7 @@ flowchart TD
 <pre><code class="ts"><span class="hl-6">const</span><span class="hl-1"> </span><span class="hl-9">credit</span><span class="hl-1"> = </span><span class="hl-0">defineOutcomes</span><span class="hl-1">([</span><span class="hl-2">&quot;declined&quot;</span><span class="hl-1">, </span><span class="hl-2">&quot;review&quot;</span><span class="hl-1">, </span><span class="hl-2">&quot;approved&quot;</span><span class="hl-1">], {</span><br/><span class="hl-1">  </span><span class="hl-5">onError:</span><span class="hl-1"> </span><span class="hl-2">&quot;review&quot;</span><span class="hl-1">,</span><br/><span class="hl-1">  </span><span class="hl-0">onErrorCaught</span><span class="hl-5">:</span><span class="hl-1"> (</span><span class="hl-5">error</span><span class="hl-1">) </span><span class="hl-6">=&gt;</span><span class="hl-1"> </span><span class="hl-5">logger</span><span class="hl-1">.</span><span class="hl-0">warn</span><span class="hl-1">(</span><span class="hl-2">&quot;credit decision failed&quot;</span><span class="hl-1">, </span><span class="hl-5">error</span><span class="hl-1">),</span><br/><span class="hl-1">});</span><br/><br/><span class="hl-3">// A broken employment lookup declines instead of sending the case to review.</span><br/><span class="hl-6">const</span><span class="hl-1"> </span><span class="hl-9">strictEmployment</span><span class="hl-1"> = </span><span class="hl-5">credit</span><span class="hl-1">.</span><span class="hl-0">match</span><span class="hl-1">(</span><span class="hl-5">byEmployment</span><span class="hl-1">, </span><span class="hl-5">cases</span><span class="hl-1">, </span><span class="hl-2">&quot;review&quot;</span><span class="hl-1">, {</span><br/><span class="hl-1">  </span><span class="hl-5">onError:</span><span class="hl-1"> </span><span class="hl-2">&quot;declined&quot;</span><span class="hl-1">,</span><br/><span class="hl-1">});</span>
 </code><button type="button">Copy</button></pre>
 
-<p>An outage is not a &quot;no&quot;. In <code>mapOutcome</code>, a business failure built with <code>fail()</code> gives <code>mapping.failed</code>, but a failure the library caught (a rule that threw or timed out, which carries a <code>caughtCause</code>) gives <code>onError</code> and calls <code>onErrorCaught</code> with the cause. In the policy above, a sanctions-service outage makes the sanctions check <code>review</code>, while a listed applicant makes it <code>declined</code>. The policy then merges that with the other checks, so an outage plus debt above 50% still ends <code>declined</code>. See <a href="#caught-failures-outages-stay-unknown">Caught failures</a>.</p>
+<p>An outage is not a &quot;no&quot;. In <code>mapOutcome</code>, a business failure built with <code>fail()</code> gives <code>mapping.failed</code>, but a failure the library caught (a rule that threw or timed out, which carries a <code>caughtCause</code>) gives <code>onError</code> and calls <code>onErrorCaught</code> with the cause. In the policy above, a sanctions-service outage makes the sanctions check <code>review</code>, while a listed applicant makes it <code>declined</code>. The policy then merges that with the other checks, so an outage plus debt above 50% still ends <code>declined</code>. See <a href="documents/MIGRATING.html#caught-failures-outages-stay-unknown">Caught failures</a>.</p>
 <h3 id="rules-inside-decisions" class="tsd-anchor-link">Rules inside decisions<a href="#rules-inside-decisions" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <p>A rule returns <code>passed</code> or <code>failed</code>, so there are two ways to use one in a decision:</p>
 <ul>
@@ -730,7 +730,7 @@ flowchart TD
 
 <p><strong>Modes</strong>:</p>
 <ul>
-<li><code>safe</code>: (Default) All errors are caught and converted to validation failures. These failures keep the original error as <code>caughtCause</code>, so they stay distinguishable from business failures (see <a href="#caught-failures-outages-stay-unknown">Migrating from 1.x</a>).</li>
+<li><code>safe</code>: (Default) All errors are caught and converted to validation failures. These failures keep the original error as <code>caughtCause</code>, so they stay distinguishable from business failures (see <a href="documents/MIGRATING.html#caught-failures-outages-stay-unknown">Caught failures</a>).</li>
 <li><code>unsafe</code>: Lets exceptions propagate (for performance-critical paths). <code>errorTransform</code> has no effect in this mode, so passing both is a compile error.</li>
 </ul>
 <h3 id="error-flow" class="tsd-anchor-link">Error Flow<a href="#error-flow" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h3>
@@ -1291,83 +1291,8 @@ was thrown or caught, the final failure keeps its <code>caughtCause</code>.</p>
 </tr>
 </tbody>
 </table>
-<h2 id="migrating-from-1x" class="tsd-anchor-link">Migrating from 1.x<a href="#migrating-from-1x" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
-<p>2.0 renames the result field <code>status</code> to <code>outcome</code>. The values (<code>&quot;passed&quot;</code>, <code>&quot;failed&quot;</code>) and the <code>error</code> field stay the same. No other export, signature or option was renamed.</p>
-<pre><code class="ts"><span class="hl-3">// 1.x</span><br/><span class="hl-4">if</span><span class="hl-1"> (</span><span class="hl-5">result</span><span class="hl-1">.</span><span class="hl-5">status</span><span class="hl-1"> === </span><span class="hl-2">&quot;failed&quot;</span><span class="hl-1">) </span><span class="hl-5">console</span><span class="hl-1">.</span><span class="hl-0">log</span><span class="hl-1">(</span><span class="hl-5">result</span><span class="hl-1">.</span><span class="hl-5">error</span><span class="hl-1">);</span><br/><span class="hl-6">const</span><span class="hl-1"> </span><span class="hl-9">custom</span><span class="hl-1">: </span><span class="hl-7">RuleResult</span><span class="hl-1"> = { </span><span class="hl-5">status:</span><span class="hl-1"> </span><span class="hl-2">&quot;passed&quot;</span><span class="hl-1"> };</span><br/><br/><span class="hl-3">// 2.0</span><br/><span class="hl-4">if</span><span class="hl-1"> (</span><span class="hl-5">result</span><span class="hl-1">.</span><span class="hl-5">outcome</span><span class="hl-1"> === </span><span class="hl-2">&quot;failed&quot;</span><span class="hl-1">) </span><span class="hl-5">console</span><span class="hl-1">.</span><span class="hl-0">log</span><span class="hl-1">(</span><span class="hl-5">result</span><span class="hl-1">.</span><span class="hl-5">error</span><span class="hl-1">);</span><br/><span class="hl-6">const</span><span class="hl-1"> </span><span class="hl-9">custom</span><span class="hl-1">: </span><span class="hl-7">RuleResult</span><span class="hl-1"> = { </span><span class="hl-5">outcome:</span><span class="hl-1"> </span><span class="hl-2">&quot;passed&quot;</span><span class="hl-1"> };</span>
-</code><button type="button">Copy</button></pre>
-
-<p>If you only build results with <code>pass()</code> and <code>fail()</code> and never read the field yourself, you have nothing to change.</p>
-<p><strong>Find and replace.</strong> Search for <code>status</code> next to <code>&quot;passed&quot;</code> or <code>&quot;failed&quot;</code>, for example with the regex <code>\bstatus(\s*(?::|===?|!==?)\s*)([&quot;'])(passed|failed)\2</code> and the replacement <code>outcome$1$2$3$2</code>. Review each match: don't rename domain fields that happen to be called <code>status</code>, such as <code>order.status</code> or an HTTP <code>status</code>. In TypeScript, run your typecheck afterwards; it flags the uses the regex missed, such as <code>switch (result.status)</code>, on values typed as <code>RuleResult</code> or <code>PredicateResult</code>. It can't flag values typed <code>any</code> (for example from <code>JSON.parse</code>) or forced with <code>as</code>.</p>
-<p><strong>Error for 1.x results.</strong> In the default <code>safe</code> mode, a rule that still returns <code>{ status: ... }</code> fails with:</p>
-<pre><code class="text">Invalid rule - returned a 1.x result ({ status }); 2.0 results use { outcome }
-</code><button type="button">Copy</button></pre>
-
-<p><strong>Unsafe mode does not check results. With <code>errorHandlingMode: &quot;unsafe&quot;</code>, a <code>pipeRules</code>, <code>composeRules</code> or <code>every</code> pipeline skips a 1.x <code>{ status: &quot;failed&quot; }</code> result and can return a pass, so the check fails open.</strong> The compiler catches this only for results it can type-check. If a rule is plain JavaScript, or returns a value typed <code>any</code> or forced with <code>as</code>, finish the rename before you use unsafe mode.</p>
-<h3 id="diagrams-and-graph-json" class="tsd-anchor-link">Diagrams and graph JSON<a href="#diagrams-and-graph-json" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h3>
-<p>Rule diagrams from <code>toMermaid</code> are unchanged. <code>toGraph</code> JSON is now <code>version: 2</code> and has three new node kinds, <code>outcome</code>, <code>mapOutcome</code> and <code>combine</code>; a decision graph also carries <code>outcomes</code> and <code>onError</code>. Code that switches over <code>GraphNode</code> kinds exhaustively must handle the new ones.</p>
-<h3 id="caught-failures-outages-stay-unknown" class="tsd-anchor-link">Caught failures (outages) stay unknown<a href="#caught-failures-outages-stay-unknown" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h3>
-<p>In 1.x, a rule that threw became an ordinary <code>fail(...)</code>, so an outage looked like a &quot;no&quot;. In 2.0, a failure the library builds from a caught error carries the caught value as <strong><code>caughtCause</code></strong>, and the combinators keep it apart from a business failure built with <code>fail()</code>. The <code>error</code> payload is the same as in 1.x everywhere.</p>
-<table>
-<thead>
-<tr>
-<th>Where</th>
-<th>2.0 behaviour</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>withSafeError</code>, <code>withSafePredicate</code>, safe-mode combinators</td>
-<td>A throw, a rejection or a malformed result gives <code>{ outcome: &quot;failed&quot;, error, caughtCause }</code>.</td>
-</tr>
-<tr>
-<td><code>withTimeout</code></td>
-<td>The timeout failure is caught: <code>error</code> and <code>caughtCause</code> are both <code>timeoutError</code>. A child that finishes first is returned unchanged.</td>
-</tr>
-<tr>
-<td><code>withLazyContext</code></td>
-<td>A loader or rule throw is caught: the same message as <code>error</code>, the thrown value as <code>caughtCause</code>.</td>
-</tr>
-<tr>
-<td><code>not</code></td>
-<td>Still inverts a business failure, but returns a caught failure unchanged: an unknown result is not a pass.</td>
-</tr>
-<tr>
-<td><code>every</code> / <code>oneOf</code></td>
-<td>May return a caught failure. <code>every</code> does when an outage isn't settled by a business failure; <code>oneOf</code> does when nothing passed and a child had an outage. The cause is the first outage in declaration order.</td>
-</tr>
-<tr>
-<td>rule <code>ifElse</code> / <code>when</code> / <code>unless</code></td>
-<td>A throwing predicate's failure keeps its cause.</td>
-</tr>
-<tr>
-<td><code>mapError</code></td>
-<td>Maps <code>error</code> and keeps the cause.</td>
-</tr>
-<tr>
-<td><code>withFallback</code></td>
-<td>Unchanged: the fallback runs for outages too, under the same <code>onlyFallbackOn</code> guard (it receives <code>error</code>). If the guard refuses, the caught failure is returned unchanged.</td>
-</tr>
-<tr>
-<td><code>withRetry</code></td>
-<td>A caught failure counts as <code>&quot;thrown&quot;</code>: <code>retryOn: &quot;failed&quot;</code> no longer retries it, <code>retryOn: &quot;thrown&quot;</code> does, and <code>shouldRetry</code> receives its <code>caughtCause</code>. The final failure is caught if the last attempt was thrown or caught.</td>
-</tr>
-<tr>
-<td><code>withMemoize</code></td>
-<td>Caught failures are evicted once they settle, so the next call runs the rule again. Business failures are still cached.</td>
-</tr>
-<tr>
-<td><code>defineOutcomes</code> toolkits</td>
-<td><code>mapOutcome</code> maps a caught failure to <code>onError</code> and calls <code>onErrorCaught</code> with the cause, instead of <code>mapping.failed</code>. In a toolkit that declares <code>&quot;failed&quot;</code>, a caught child labelled <code>&quot;failed&quot;</code> gives the local <code>onError</code> (or contributes it to a <code>combine</code> / <code>combineAll</code> merge, where a stronger sibling can still win).</td>
-</tr>
-</tbody>
-</table>
-<p>For an outage a rule combinator already caught, <code>onErrorCaught</code> fires only if the caught failure reaches the decision. An outage inside an <code>every</code> that a business failure settles is not reported. Throws, rejections and malformed results inside the decision itself call it as before.</p>
-<p><strong>Exact assertions.</strong> <code>caughtCause</code> is a plain, enumerable property, so it shows up in <code>toEqual</code>, <code>toStrictEqual</code> and logs. Assert the parts, or include the cause:</p>
-<pre><code class="ts"><span class="hl-3">// 1.x</span><br/><span class="hl-0">expect</span><span class="hl-1">(</span><span class="hl-4">await</span><span class="hl-1"> </span><span class="hl-0">rule</span><span class="hl-1">(</span><span class="hl-5">input</span><span class="hl-1">)).</span><span class="hl-0">toEqual</span><span class="hl-1">(</span><span class="hl-0">fail</span><span class="hl-1">(</span><span class="hl-2">&quot;Bank auth timeout&quot;</span><span class="hl-1">));</span><br/><br/><span class="hl-3">// 2.0</span><br/><span class="hl-6">const</span><span class="hl-1"> </span><span class="hl-9">result</span><span class="hl-1"> = </span><span class="hl-4">await</span><span class="hl-1"> </span><span class="hl-0">rule</span><span class="hl-1">(</span><span class="hl-5">input</span><span class="hl-1">);</span><br/><span class="hl-0">expect</span><span class="hl-1">(</span><span class="hl-5">result</span><span class="hl-1">.</span><span class="hl-5">outcome</span><span class="hl-1">).</span><span class="hl-0">toBe</span><span class="hl-1">(</span><span class="hl-2">&quot;failed&quot;</span><span class="hl-1">);</span><br/><span class="hl-0">expect</span><span class="hl-1">(</span><span class="hl-5">result</span><span class="hl-1">).</span><span class="hl-0">toEqual</span><span class="hl-1">({ ...</span><span class="hl-0">fail</span><span class="hl-1">(</span><span class="hl-2">&quot;Bank auth timeout&quot;</span><span class="hl-1">), </span><span class="hl-5">caughtCause:</span><span class="hl-1"> </span><span class="hl-2">&quot;Bank auth timeout&quot;</span><span class="hl-1"> });</span>
-</code><button type="button">Copy</button></pre>
-
-<p><strong><code>caughtCause</code> is a reserved name.</strong> Don't build a failure with your own <code>caughtCause</code> property: the library reads it as an outage (<code>onError</code> and a hook call in decisions, <code>&quot;thrown&quot;</code> in <code>withRetry</code>, not inverted by <code>not</code>, evicted by <code>withMemoize</code>). A raw rule that returns one as a decision child is routed to <code>onError</code> too.</p>
-<p><strong>Serialization.</strong> JSON can lose the marker or the original cause: <code>undefined</code>, functions and symbols are dropped (so <code>caughtCause: undefined</code> disappears), most <code>Error</code> objects become <code>{}</code>, and a <code>bigint</code> makes <code>JSON.stringify</code> throw. A spread copy (<code>{ ...result }</code>) keeps both.</p>
+<h2 id="upgrading-from-1x" class="tsd-anchor-link">Upgrading from 1.x<a href="#upgrading-from-1x" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>2.0 renames the result field <code>status</code> to <code>outcome</code>, keeps a caught error apart from a business failure (<code>caughtCause</code>), and moves <code>toGraph</code> JSON to <code>version: 2</code>. Rule diagrams are unchanged. See <a href="documents/MIGRATING.html">MIGRATING.md</a> for the find-and-replace, the behaviour of each combinator and the test changes.</p>
 <h2 id="contributing" class="tsd-anchor-link">Contributing<a href="#contributing" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <ol>
 <li>Fork the repository</li>
@@ -1515,11 +1440,7 @@ was thrown or caught, the final failure keeps its <code>caughtCause</code>.</p>
 <li><a href="#combinators-summary"><span>Combinators (summary)</span></a></li>
 <li><a href="#performance-summary"><span>Performance (summary)</span></a></li>
 <li><a href="#instrumentation-summary"><span>Instrumentation (summary)</span></a></li></ul></li>
-<li><a href="#migrating-from-1x"><span>Migrating from 1.x</span></a></li>
-<li>
-<ul>
-<li><a href="#diagrams-and-graph-json"><span>Diagrams and graph <wbr/>JSON</span></a></li>
-<li><a href="#caught-failures-outages-stay-unknown"><span>Caught failures (outages) stay unknown</span></a></li></ul></li>
+<li><a href="#upgrading-from-1x"><span>Upgrading from 1.x</span></a></li>
 <li><a href="#contributing"><span>Contributing</span></a></li>
 <li><a href="#license"><span>License</span></a></li></ul></div></details></div>
 <div class="site-menu">
