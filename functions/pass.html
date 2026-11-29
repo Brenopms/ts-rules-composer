@@ -15,7 +15,7 @@
 <li class="">
 <div class="tsd-signature tsd-anchor-link" id="pass"><span class="tsd-kind-call-signature">pass</span><span class="tsd-signature-symbol">&lt;</span><a class="tsd-signature-type tsd-kind-type-parameter" href="#passterror">TError</a> <span class="tsd-signature-symbol">=</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">&gt;</span><span class="tsd-signature-symbol">()</span><span class="tsd-signature-symbol">:</span> <a href="../types/RuleResult.html" class="tsd-signature-type tsd-kind-type-alias">RuleResult</a><span class="tsd-signature-symbol">&lt;</span><a class="tsd-signature-type tsd-kind-type-parameter" href="#passterror">TError</a><span class="tsd-signature-symbol">&gt;</span><a href="#pass" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
-<div class="tsd-comment tsd-typography"><p>Creates a successful RuleResult with &quot;passed&quot; status.</p>
+<div class="tsd-comment tsd-typography"><p>Creates a successful RuleResult with outcome &quot;passed&quot;.</p>
 </div>
 <section class="tsd-panel">
 <h4>Type Parameters</h4>
@@ -23,16 +23,16 @@
 <li><span id="passterror"><span class="tsd-kind-type-parameter">TError</span> = <span class="tsd-signature-type">string</span></span>
 <div class="tsd-comment tsd-typography"><p>The type of the error (defaults to string)</p>
 </div></li></ul></section>
-<h4 class="tsd-returns-title">Returns <a href="../types/RuleResult.html" class="tsd-signature-type tsd-kind-type-alias">RuleResult</a><span class="tsd-signature-symbol">&lt;</span><a class="tsd-signature-type tsd-kind-type-parameter" href="#passterror">TError</a><span class="tsd-signature-symbol">&gt;</span></h4><p>A RuleResult with status &quot;passed&quot;</p>
+<h4 class="tsd-returns-title">Returns <a href="../types/RuleResult.html" class="tsd-signature-type tsd-kind-type-alias">RuleResult</a><span class="tsd-signature-symbol">&lt;</span><a class="tsd-signature-type tsd-kind-type-parameter" href="#passterror">TError</a><span class="tsd-signature-symbol">&gt;</span></h4><p>A RuleResult with outcome &quot;passed&quot;</p>
 
 <div class="tsd-comment tsd-typography">
 <div class="tsd-tag-example">
-<h4 class="tsd-anchor-link" id="example">Example<a href="#example" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h4><pre><code class="ts"><span class="hl-6">const</span><span class="hl-1"> </span><span class="hl-9">result</span><span class="hl-1"> = </span><span class="hl-0">pass</span><span class="hl-1">(); </span><span class="hl-3">// { status: &quot;passed&quot; }</span><br/><br/><span class="hl-3">// Used in rule implementations:</span><br/><span class="hl-6">const</span><span class="hl-1"> </span><span class="hl-0">alwaysPasses</span><span class="hl-1">: </span><span class="hl-7">Rule</span><span class="hl-1">&lt;</span><span class="hl-7">string</span><span class="hl-1">&gt; = () </span><span class="hl-6">=&gt;</span><span class="hl-1"> </span><span class="hl-0">pass</span><span class="hl-1">();</span>
+<h4 class="tsd-anchor-link" id="example">Example<a href="#example" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h4><pre><code class="ts"><span class="hl-6">const</span><span class="hl-1"> </span><span class="hl-9">result</span><span class="hl-1"> = </span><span class="hl-0">pass</span><span class="hl-1">(); </span><span class="hl-3">// { outcome: &quot;passed&quot; }</span><br/><br/><span class="hl-3">// Used in rule implementations:</span><br/><span class="hl-6">const</span><span class="hl-1"> </span><span class="hl-0">alwaysPasses</span><span class="hl-1">: </span><span class="hl-7">Rule</span><span class="hl-1">&lt;</span><span class="hl-7">string</span><span class="hl-1">&gt; = () </span><span class="hl-6">=&gt;</span><span class="hl-1"> </span><span class="hl-0">pass</span><span class="hl-1">();</span>
 </code><button type="button">Copy</button></pre>
 
 </div></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/Brenopms/ts-rules-composer/blob/c5196e4534f82c251594c1868da8997986c4cf9b/src/lib/helpers/result/pass.ts#L13">helpers/result/pass.ts:13</a></li></ul></aside></div></li></ul></section></div>
+<li>Defined in <a href="https://github.com/Brenopms/ts-rules-composer/blob/b9ad5e0931f9af6137e82d7034276c22ff8b905d/src/lib/helpers/result/pass.ts#L13">helpers/result/pass.ts:13</a></li></ul></aside></div></li></ul></section></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

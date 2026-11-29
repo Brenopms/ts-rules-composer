@@ -32,7 +32,7 @@ other function (including your own wrappers) is a single leaf rule.</p>
 <h4 class="tsd-returns-title">Returns <a href="../types/RuleGraph.html" class="tsd-signature-type tsd-kind-type-alias">RuleGraph</a></h4>
 <div class="tsd-comment tsd-typography">
 <div class="tsd-tag-example">
-<h4 class="tsd-anchor-link" id="example">Example<a href="#example" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h4><pre><code class="ts"><span class="hl-6">const</span><span class="hl-1"> </span><span class="hl-9">graph</span><span class="hl-1"> = </span><span class="hl-0">toGraph</span><span class="hl-1">(</span><span class="hl-0">pipeRules</span><span class="hl-1">([</span><span class="hl-5">hasItems</span><span class="hl-1">, </span><span class="hl-5">withinLimit</span><span class="hl-1">]));</span><br/><span class="hl-3">// { version: 1, root: { kind: &quot;sequence&quot;, steps: [...] } }</span>
+<h4 class="tsd-anchor-link" id="example">Example<a href="#example" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h4><pre><code class="ts"><span class="hl-6">const</span><span class="hl-1"> </span><span class="hl-9">graph</span><span class="hl-1"> = </span><span class="hl-0">toGraph</span><span class="hl-1">(</span><span class="hl-0">pipeRules</span><span class="hl-1">([</span><span class="hl-5">hasItems</span><span class="hl-1">, </span><span class="hl-5">withinLimit</span><span class="hl-1">]));</span><br/><span class="hl-3">// { version: 2, root: { kind: &quot;sequence&quot;, steps: [...] } }</span>
 </code><button type="button">Copy</button></pre>
 
 </div>
@@ -43,7 +43,36 @@ other function (including your own wrappers) is a single leaf rule.</p>
 </ul>
 </div></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/Brenopms/ts-rules-composer/blob/c5196e4534f82c251594c1868da8997986c4cf9b/src/lib/graph/to-graph.ts#L157">graph/to-graph.ts:157</a></li></ul></aside></div></li></ul></section></div>
+<li>Defined in <a href="https://github.com/Brenopms/ts-rules-composer/blob/b9ad5e0931f9af6137e82d7034276c22ff8b905d/src/lib/graph/to-graph.ts#L249">graph/to-graph.ts:249</a></li></ul></aside></div></li>
+<li class="">
+<div class="tsd-signature tsd-anchor-link" id="tograph-1"><span class="tsd-kind-call-signature">toGraph</span><span class="tsd-signature-symbol">&lt;</span><a class="tsd-signature-type tsd-kind-type-parameter" href="#tographtinput-1">TInput</a><span class="tsd-signature-symbol">,</span> <a class="tsd-signature-type tsd-kind-type-parameter" href="#tographo">O</a> <span class="tsd-signature-keyword">extends</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">,</span> <a class="tsd-signature-type tsd-kind-type-parameter" href="#tographtcontext-1">TContext</a><span class="tsd-signature-symbol">&gt;</span><span class="tsd-signature-symbol">(</span><br/>    <span class="tsd-kind-parameter">decision</span><span class="tsd-signature-symbol">:</span> <a href="../types/Decision.html" class="tsd-signature-type tsd-kind-type-alias">Decision</a><span class="tsd-signature-symbol">&lt;</span><a class="tsd-signature-type tsd-kind-type-parameter" href="#tographtinput-1">TInput</a><span class="tsd-signature-symbol">,</span> <a class="tsd-signature-type tsd-kind-type-parameter" href="#tographo">O</a><span class="tsd-signature-symbol">,</span> <a class="tsd-signature-type tsd-kind-type-parameter" href="#tographtcontext-1">TContext</a><span class="tsd-signature-symbol">&gt;</span><span class="tsd-signature-symbol">,</span><br/><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <a href="../types/RuleGraph.html" class="tsd-signature-type tsd-kind-type-alias">RuleGraph</a><a href="#tograph-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
+<div class="tsd-description">
+<div class="tsd-comment tsd-typography"><p>Describes a decision as a JSON-serializable graph, without running it.</p>
+</div>
+<section class="tsd-panel">
+<h4>Type Parameters</h4>
+<ul class="tsd-type-parameter-list">
+<li><span id="tographtinput-1"><span class="tsd-kind-type-parameter">TInput</span></span></li>
+<li><span id="tographo"><span class="tsd-kind-type-parameter">O</span> <span class="tsd-signature-keyword">extends</span> <span class="tsd-signature-type">string</span></span></li>
+<li><span id="tographtcontext-1"><span class="tsd-kind-type-parameter">TContext</span></span></li></ul></section>
+<div class="tsd-parameters">
+<h4 class="tsd-parameters-title">Parameters</h4>
+<ul class="tsd-parameter-list">
+<li><span><span class="tsd-kind-parameter">decision</span>: <a href="../types/Decision.html" class="tsd-signature-type tsd-kind-type-alias">Decision</a><span class="tsd-signature-symbol">&lt;</span><a class="tsd-signature-type tsd-kind-type-parameter" href="#tographtinput-1">TInput</a><span class="tsd-signature-symbol">,</span> <a class="tsd-signature-type tsd-kind-type-parameter" href="#tographo">O</a><span class="tsd-signature-symbol">,</span> <a class="tsd-signature-type tsd-kind-type-parameter" href="#tographtcontext-1">TContext</a><span class="tsd-signature-symbol">&gt;</span></span></li></ul></div>
+<h4 class="tsd-returns-title">Returns <a href="../types/RuleGraph.html" class="tsd-signature-type tsd-kind-type-alias">RuleGraph</a></h4>
+<div class="tsd-comment tsd-typography">
+<div class="tsd-tag-example">
+<h4 class="tsd-anchor-link" id="example-1">Example<a href="#example-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h4><pre><code class="ts"><span class="hl-6">const</span><span class="hl-1"> </span><span class="hl-9">graph</span><span class="hl-1"> = </span><span class="hl-0">toGraph</span><span class="hl-1">(</span><span class="hl-5">credit</span><span class="hl-1">.</span><span class="hl-0">ifElse</span><span class="hl-1">(</span><span class="hl-5">isHighRisk</span><span class="hl-1">, </span><span class="hl-5">declined</span><span class="hl-1">, </span><span class="hl-5">approved</span><span class="hl-1">));</span>
+</code><button type="button">Copy</button></pre>
+
+</div>
+<div class="tsd-tag-caveats">
+<h4 class="tsd-anchor-link" id="caveats-1">Caveats<a href="#caveats-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h4><ul>
+<li>Nothing is executed: decisions, predicates and selectors are never called.</li>
+</ul>
+</div></div><aside class="tsd-sources">
+<ul>
+<li>Defined in <a href="https://github.com/Brenopms/ts-rules-composer/blob/b9ad5e0931f9af6137e82d7034276c22ff8b905d/src/lib/graph/to-graph.ts#L260">graph/to-graph.ts:260</a></li></ul></aside></div></li></ul></section></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

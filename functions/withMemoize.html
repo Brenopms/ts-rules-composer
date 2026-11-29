@@ -68,14 +68,16 @@ to another. Key by context whenever the result depends on it</li>
 <li>Build keys unambiguously: joining values with a separator (<code>${a}:${b}</code>) can make
 different callers produce the same key; serialize them (<code>JSON.stringify([a, b])</code>)</li>
 <li>Cache cleanup happens during rule execution</li>
-<li>Rejected promises are automatically evicted from cache</li>
+<li>Rejected promises and caught failures (results carrying <code>caughtCause</code>, i.e.
+outages) are evicted once they settle, so the next call recomputes; callers
+already waiting still get them. Business failures are cached like passes</li>
 <li>Successful results obey TTL rules</li>
 <li>Each call to withMemoize creates its own cache; it is not shared across memoized rules</li>
 <li>Entries are evicted oldest-inserted first (FIFO) once maxSize is reached; hits do not refresh recency</li>
 </ul>
 </div></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/Brenopms/ts-rules-composer/blob/c5196e4534f82c251594c1868da8997986c4cf9b/src/lib/combinators/utility/with-memoize.ts#L46">combinators/utility/with-memoize.ts:46</a></li></ul></aside></div></li></ul></section></div>
+<li>Defined in <a href="https://github.com/Brenopms/ts-rules-composer/blob/b9ad5e0931f9af6137e82d7034276c22ff8b905d/src/lib/combinators/utility/with-memoize.ts#L68">combinators/utility/with-memoize.ts:68</a></li></ul></aside></div></li></ul></section></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

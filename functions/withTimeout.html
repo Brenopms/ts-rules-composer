@@ -56,10 +56,12 @@
 <h4 class="tsd-anchor-link" id="caveats">Caveats<a href="#caveats" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h4><ul>
 <li>The original rule's execution isn't aborted when timeout occurs</li>
 <li>Only fails if the rule doesn't complete before timeout, not if it fails before timeout</li>
+<li>A timeout failure is a caught failure (<code>caughtCause</code> = <code>timeoutError</code>), so
+decisions route it to <code>onError</code>; a child that wins is returned unchanged</li>
 </ul>
 </div></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/Brenopms/ts-rules-composer/blob/c5196e4534f82c251594c1868da8997986c4cf9b/src/lib/combinators/utility/with-timeout.ts#L29">combinators/utility/with-timeout.ts:29</a></li></ul></aside></div></li></ul></section></div>
+<li>Defined in <a href="https://github.com/Brenopms/ts-rules-composer/blob/b9ad5e0931f9af6137e82d7034276c22ff8b905d/src/lib/combinators/utility/with-timeout.ts#L32">combinators/utility/with-timeout.ts:32</a></li></ul></aside></div></li></ul></section></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

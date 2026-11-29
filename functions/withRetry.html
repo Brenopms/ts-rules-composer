@@ -53,7 +53,9 @@
 </div></li>
 <li class="tsd-parameter">
 <h5><span>retryOn</span></h5>
-<div class="tsd-comment tsd-typography"><p>What to retry: &quot;failed&quot; results, &quot;thrown&quot; exceptions, or &quot;both&quot; (default)</p>
+<div class="tsd-comment tsd-typography"><p>What to retry: &quot;failed&quot; (business failures), &quot;thrown&quot;
+(exceptions and caught failures, i.e. results carrying <code>caughtCause</code>), or
+&quot;both&quot; (default). Use <code>shouldRetry</code> to filter by cause</p>
 </div></li>
 <li class="tsd-parameter">
 <h5><span>onExhausted</span></h5>
@@ -79,19 +81,24 @@ returns the final error unchanged and keeps the error type as <code>TError</code
 <div class="tsd-tag-caveats">
 <h4 class="tsd-anchor-link" id="caveats">Caveats<a href="#caveats" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h4><ul>
 <li>Retries both failed RuleResults and thrown exceptions by default</li>
-<li>A failed result is a deliberate decision, not a transient fault: do not retry
-policy decisions. Use <code>retryOn: &quot;thrown&quot;</code> for guardrails and other rules
-where a &quot;no&quot; must stay a &quot;no&quot;</li>
+<li>A business failure (<code>fail(...)</code>) is a deliberate decision, not a transient
+fault: do not retry policy decisions. Use <code>retryOn: &quot;thrown&quot;</code> for guardrails
+and other rules where a &quot;no&quot; must stay a &quot;no&quot;</li>
+<li><code>&quot;thrown&quot;</code> covers exceptions and caught failures (results carrying
+<code>caughtCause</code>, i.e. outages); <code>shouldRetry</code> then receives the thrown value
+or the <code>caughtCause</code>. Business failures are <code>&quot;failed&quot;</code> and pass their <code>error</code></li>
 <li>A failure excluded by <code>retryOn</code> is returned immediately (a thrown exception
-becomes a failed result carrying the thrown value)</li>
+becomes a caught failure carrying the thrown value)</li>
 <li><code>retryOn</code> and <code>shouldRetry</code> compose: an attempt is retried only if both allow it</li>
 <li>By default the final error is &quot;MAX_RETRIES_EXCEEDED&quot; if all attempts fail,
 which hides why the rule failed; use <code>onExhausted: &quot;last-error&quot;</code> to keep it</li>
 <li>With &quot;last-error&quot; the final error may be a thrown value, as with <code>shouldRetry</code></li>
+<li>The final failure keeps the last attempt's <code>caughtCause</code> when that attempt
+was thrown or caught</li>
 </ul>
 </div></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/Brenopms/ts-rules-composer/blob/c5196e4534f82c251594c1868da8997986c4cf9b/src/lib/combinators/utility/with-retry.ts#L55">combinators/utility/with-retry.ts:55</a></li></ul></aside></div></li>
+<li>Defined in <a href="https://github.com/Brenopms/ts-rules-composer/blob/b9ad5e0931f9af6137e82d7034276c22ff8b905d/src/lib/combinators/utility/with-retry.ts#L114">combinators/utility/with-retry.ts:114</a></li></ul></aside></div></li>
 <li class="">
 <div class="tsd-signature tsd-anchor-link" id="withretry-1"><span class="tsd-kind-call-signature">withRetry</span><span class="tsd-signature-symbol">&lt;</span><a class="tsd-signature-type tsd-kind-type-parameter" href="#withretrytinput-1">TInput</a><span class="tsd-signature-symbol">,</span> <a class="tsd-signature-type tsd-kind-type-parameter" href="#withretryterror-1">TError</a> <span class="tsd-signature-symbol">=</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">,</span> <a class="tsd-signature-type tsd-kind-type-parameter" href="#withretrytcontext-1">TContext</a> <span class="tsd-signature-symbol">=</span> <span class="tsd-signature-type">unknown</span><span class="tsd-signature-symbol">&gt;</span><span class="tsd-signature-symbol">(</span><br/>    <span class="tsd-kind-parameter">rule</span><span class="tsd-signature-symbol">:</span> <a href="../types/Rule.html" class="tsd-signature-type tsd-kind-type-alias">Rule</a><span class="tsd-signature-symbol">&lt;</span><a class="tsd-signature-type tsd-kind-type-parameter" href="#withretrytinput-1">TInput</a><span class="tsd-signature-symbol">,</span> <a class="tsd-signature-type tsd-kind-type-parameter" href="#withretryterror-1">TError</a><span class="tsd-signature-symbol">,</span> <a class="tsd-signature-type tsd-kind-type-parameter" href="#withretrytcontext-1">TContext</a><span class="tsd-signature-symbol">&gt;</span><span class="tsd-signature-symbol">,</span><br/>    <span class="tsd-kind-parameter">options</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">WithRetryOptions</span><span class="tsd-signature-symbol">&lt;</span><a class="tsd-signature-type tsd-kind-type-parameter" href="#withretryterror-1">TError</a><span class="tsd-signature-symbol">&gt;</span> <span class="tsd-signature-symbol">&amp;</span> <span class="tsd-signature-symbol">{</span> <span class="tsd-kind-property">onExhausted</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">&quot;max-retries&quot;</span> <span class="tsd-signature-symbol">}</span><span class="tsd-signature-symbol">,</span><br/><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <a href="../types/Rule.html" class="tsd-signature-type tsd-kind-type-alias">Rule</a><span class="tsd-signature-symbol">&lt;</span><a class="tsd-signature-type tsd-kind-type-parameter" href="#withretrytinput-1">TInput</a><span class="tsd-signature-symbol">,</span> <a class="tsd-signature-type tsd-kind-type-parameter" href="#withretryterror-1">TError</a> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;MAX_RETRIES_EXCEEDED&quot;</span><span class="tsd-signature-symbol">,</span> <a class="tsd-signature-type tsd-kind-type-parameter" href="#withretrytcontext-1">TContext</a><span class="tsd-signature-symbol">&gt;</span><a href="#withretry-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
@@ -133,7 +140,9 @@ which hides why the rule failed; use <code>onExhausted: &quot;last-error&quot;</
 </div></li>
 <li class="tsd-parameter">
 <h5><span>retryOn</span></h5>
-<div class="tsd-comment tsd-typography"><p>What to retry: &quot;failed&quot; results, &quot;thrown&quot; exceptions, or &quot;both&quot; (default)</p>
+<div class="tsd-comment tsd-typography"><p>What to retry: &quot;failed&quot; (business failures), &quot;thrown&quot;
+(exceptions and caught failures, i.e. results carrying <code>caughtCause</code>), or
+&quot;both&quot; (default). Use <code>shouldRetry</code> to filter by cause</p>
 </div></li>
 <li class="tsd-parameter">
 <h5><span>onExhausted</span></h5>
@@ -159,19 +168,24 @@ returns the final error unchanged and keeps the error type as <code>TError</code
 <div class="tsd-tag-caveats">
 <h4 class="tsd-anchor-link" id="caveats-1">Caveats<a href="#caveats-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h4><ul>
 <li>Retries both failed RuleResults and thrown exceptions by default</li>
-<li>A failed result is a deliberate decision, not a transient fault: do not retry
-policy decisions. Use <code>retryOn: &quot;thrown&quot;</code> for guardrails and other rules
-where a &quot;no&quot; must stay a &quot;no&quot;</li>
+<li>A business failure (<code>fail(...)</code>) is a deliberate decision, not a transient
+fault: do not retry policy decisions. Use <code>retryOn: &quot;thrown&quot;</code> for guardrails
+and other rules where a &quot;no&quot; must stay a &quot;no&quot;</li>
+<li><code>&quot;thrown&quot;</code> covers exceptions and caught failures (results carrying
+<code>caughtCause</code>, i.e. outages); <code>shouldRetry</code> then receives the thrown value
+or the <code>caughtCause</code>. Business failures are <code>&quot;failed&quot;</code> and pass their <code>error</code></li>
 <li>A failure excluded by <code>retryOn</code> is returned immediately (a thrown exception
-becomes a failed result carrying the thrown value)</li>
+becomes a caught failure carrying the thrown value)</li>
 <li><code>retryOn</code> and <code>shouldRetry</code> compose: an attempt is retried only if both allow it</li>
 <li>By default the final error is &quot;MAX_RETRIES_EXCEEDED&quot; if all attempts fail,
 which hides why the rule failed; use <code>onExhausted: &quot;last-error&quot;</code> to keep it</li>
 <li>With &quot;last-error&quot; the final error may be a thrown value, as with <code>shouldRetry</code></li>
+<li>The final failure keeps the last attempt's <code>caughtCause</code> when that attempt
+was thrown or caught</li>
 </ul>
 </div></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/Brenopms/ts-rules-composer/blob/c5196e4534f82c251594c1868da8997986c4cf9b/src/lib/combinators/utility/with-retry.ts#L59">combinators/utility/with-retry.ts:59</a></li></ul></aside></div></li>
+<li>Defined in <a href="https://github.com/Brenopms/ts-rules-composer/blob/b9ad5e0931f9af6137e82d7034276c22ff8b905d/src/lib/combinators/utility/with-retry.ts#L118">combinators/utility/with-retry.ts:118</a></li></ul></aside></div></li>
 <li class="">
 <div class="tsd-signature tsd-anchor-link" id="withretry-2"><span class="tsd-kind-call-signature">withRetry</span><span class="tsd-signature-symbol">&lt;</span><a class="tsd-signature-type tsd-kind-type-parameter" href="#withretrytinput-2">TInput</a><span class="tsd-signature-symbol">,</span> <a class="tsd-signature-type tsd-kind-type-parameter" href="#withretryterror-2">TError</a> <span class="tsd-signature-symbol">=</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">,</span> <a class="tsd-signature-type tsd-kind-type-parameter" href="#withretrytcontext-2">TContext</a> <span class="tsd-signature-symbol">=</span> <span class="tsd-signature-type">unknown</span><span class="tsd-signature-symbol">&gt;</span><span class="tsd-signature-symbol">(</span><br/>    <span class="tsd-kind-parameter">rule</span><span class="tsd-signature-symbol">:</span> <a href="../types/Rule.html" class="tsd-signature-type tsd-kind-type-alias">Rule</a><span class="tsd-signature-symbol">&lt;</span><a class="tsd-signature-type tsd-kind-type-parameter" href="#withretrytinput-2">TInput</a><span class="tsd-signature-symbol">,</span> <a class="tsd-signature-type tsd-kind-type-parameter" href="#withretryterror-2">TError</a><span class="tsd-signature-symbol">,</span> <a class="tsd-signature-type tsd-kind-type-parameter" href="#withretrytcontext-2">TContext</a><span class="tsd-signature-symbol">&gt;</span><span class="tsd-signature-symbol">,</span><br/>    <span class="tsd-kind-parameter">options</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">WithRetryOptions</span><span class="tsd-signature-symbol">&lt;</span><a class="tsd-signature-type tsd-kind-type-parameter" href="#withretryterror-2">TError</a><span class="tsd-signature-symbol">&gt;</span> <span class="tsd-signature-symbol">&amp;</span> <span class="tsd-signature-symbol">{</span><br/>        <span class="tsd-kind-property">onExhausted</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">&quot;last-error&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;max-retries&quot;</span><span class="tsd-signature-symbol">;</span><br/>    <span class="tsd-signature-symbol">}</span><span class="tsd-signature-symbol">,</span><br/><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <a href="../types/Rule.html" class="tsd-signature-type tsd-kind-type-alias">Rule</a><span class="tsd-signature-symbol">&lt;</span><a class="tsd-signature-type tsd-kind-type-parameter" href="#withretrytinput-2">TInput</a><span class="tsd-signature-symbol">,</span> <a class="tsd-signature-type tsd-kind-type-parameter" href="#withretryterror-2">TError</a> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;MAX_RETRIES_EXCEEDED&quot;</span><span class="tsd-signature-symbol">,</span> <a class="tsd-signature-type tsd-kind-type-parameter" href="#withretrytcontext-2">TContext</a><span class="tsd-signature-symbol">&gt;</span><a href="#withretry-2" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
@@ -213,7 +227,9 @@ which hides why the rule failed; use <code>onExhausted: &quot;last-error&quot;</
 </div></li>
 <li class="tsd-parameter">
 <h5><span>retryOn</span></h5>
-<div class="tsd-comment tsd-typography"><p>What to retry: &quot;failed&quot; results, &quot;thrown&quot; exceptions, or &quot;both&quot; (default)</p>
+<div class="tsd-comment tsd-typography"><p>What to retry: &quot;failed&quot; (business failures), &quot;thrown&quot;
+(exceptions and caught failures, i.e. results carrying <code>caughtCause</code>), or
+&quot;both&quot; (default). Use <code>shouldRetry</code> to filter by cause</p>
 </div></li>
 <li class="tsd-parameter">
 <h5><span>onExhausted</span></h5>
@@ -239,19 +255,24 @@ returns the final error unchanged and keeps the error type as <code>TError</code
 <div class="tsd-tag-caveats">
 <h4 class="tsd-anchor-link" id="caveats-2">Caveats<a href="#caveats-2" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h4><ul>
 <li>Retries both failed RuleResults and thrown exceptions by default</li>
-<li>A failed result is a deliberate decision, not a transient fault: do not retry
-policy decisions. Use <code>retryOn: &quot;thrown&quot;</code> for guardrails and other rules
-where a &quot;no&quot; must stay a &quot;no&quot;</li>
+<li>A business failure (<code>fail(...)</code>) is a deliberate decision, not a transient
+fault: do not retry policy decisions. Use <code>retryOn: &quot;thrown&quot;</code> for guardrails
+and other rules where a &quot;no&quot; must stay a &quot;no&quot;</li>
+<li><code>&quot;thrown&quot;</code> covers exceptions and caught failures (results carrying
+<code>caughtCause</code>, i.e. outages); <code>shouldRetry</code> then receives the thrown value
+or the <code>caughtCause</code>. Business failures are <code>&quot;failed&quot;</code> and pass their <code>error</code></li>
 <li>A failure excluded by <code>retryOn</code> is returned immediately (a thrown exception
-becomes a failed result carrying the thrown value)</li>
+becomes a caught failure carrying the thrown value)</li>
 <li><code>retryOn</code> and <code>shouldRetry</code> compose: an attempt is retried only if both allow it</li>
 <li>By default the final error is &quot;MAX_RETRIES_EXCEEDED&quot; if all attempts fail,
 which hides why the rule failed; use <code>onExhausted: &quot;last-error&quot;</code> to keep it</li>
 <li>With &quot;last-error&quot; the final error may be a thrown value, as with <code>shouldRetry</code></li>
+<li>The final failure keeps the last attempt's <code>caughtCause</code> when that attempt
+was thrown or caught</li>
 </ul>
 </div></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/Brenopms/ts-rules-composer/blob/c5196e4534f82c251594c1868da8997986c4cf9b/src/lib/combinators/utility/with-retry.ts#L63">combinators/utility/with-retry.ts:63</a></li></ul></aside></div></li></ul></section></div>
+<li>Defined in <a href="https://github.com/Brenopms/ts-rules-composer/blob/b9ad5e0931f9af6137e82d7034276c22ff8b905d/src/lib/combinators/utility/with-retry.ts#L122">combinators/utility/with-retry.ts:122</a></li></ul></aside></div></li></ul></section></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

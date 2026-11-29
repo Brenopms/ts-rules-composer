@@ -54,10 +54,12 @@
 <li>The context type of the wrapped rule is preserved and forwarded to it</li>
 <li>Only transforms failed results, passes successful results through unchanged</li>
 <li>The transform function is not called for successful results</li>
+<li>A caught failure (one carrying <code>caughtCause</code>) keeps its cause by identity;
+only its <code>error</code> payload is transformed</li>
 </ul>
 </div></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/Brenopms/ts-rules-composer/blob/c5196e4534f82c251594c1868da8997986c4cf9b/src/lib/combinators/utility/map-error.ts#L30">combinators/utility/map-error.ts:30</a></li></ul></aside></div></li></ul></section></div>
+<li>Defined in <a href="https://github.com/Brenopms/ts-rules-composer/blob/b9ad5e0931f9af6137e82d7034276c22ff8b905d/src/lib/combinators/utility/map-error.ts#L33">combinators/utility/map-error.ts:33</a></li></ul></aside></div></li></ul></section></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">
