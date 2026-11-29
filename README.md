@@ -327,7 +327,7 @@ A branch or case is either a declared outcome as a bare string (`"review"`), whi
 
 ### Build a policy
 
-A credit policy built from rules, branches and two paid services (`sanctionsService`, `creditBureau` and `fraudService` are assumed; the policy is tested as written in `src/test/helpers/credit-policy.ts`):
+A credit policy built from rules, branches and three external services: a sanctions lookup, then a credit bureau and a fraud service checked in parallel (`sanctionsService`, `creditBureau` and `fraudService` are assumed; the policy is tested as written in `src/test/helpers/credit-policy.ts`):
 
 ```ts
 const SUPPORTED_COUNTRIES = ["US", "GB", "DE"];
@@ -360,7 +360,8 @@ const eligibility = credit.mapOutcome(
   { failed: "declined" },
 );
 
-// A listed applicant is declined; a sanctions-service outage gives "review".
+// This check declines a listed applicant and gives "review" for a
+// sanctions-service outage.
 const sanctions = credit.mapOutcome(isNotSanctioned, { failed: "declined" });
 
 const debtToIncome = (app: CreditApplication) =>
@@ -412,7 +413,7 @@ const fraudRisk: Decision<CreditApplication, CreditOutcome> = named(
   },
 );
 
-// New accounts asking for a lot always get a human look.
+// A new account asking for a lot gets at least a review.
 const newAccountLargeLoan = credit.ifElse(
   named(
     "new account asking over 20k",
@@ -462,7 +463,7 @@ Decisions have no timeouts: one that never settles keeps its `combine` pending. 
 
 ### When something goes wrong
 
-A decision never throws or rejects. A predicate or accessor that throws, a child decision that fails or returns a label outside the set, a resolver that throws: each gives `onError`. Override it for one combinator with `{ onError }`, and observe every such failure with `onErrorCaught`:
+A decision built by a toolkit method never throws or rejects. Inside one, a predicate or accessor that throws, a child decision that fails or returns a label outside the set, a resolver that throws: each gives `onError`. A decision you write yourself is a plain function: called directly, it throws if your code throws; called by a toolkit combinator, its failure becomes `onError`. Override it for one combinator with `{ onError }`, and observe every such failure with `onErrorCaught`:
 
 ```ts
 const credit = defineOutcomes(["declined", "review", "approved"], {
@@ -476,7 +477,7 @@ const strictEmployment = credit.match(byEmployment, cases, "review", {
 });
 ```
 
-An outage is not a "no". In `mapOutcome`, a business failure built with `fail()` gives `mapping.failed`, but a failure the library caught (a rule that threw or timed out, which carries a `caughtCause`) gives `onError` and calls `onErrorCaught` with the cause. In the policy above, a sanctions-service outage gives `review`, while a listed applicant is `declined`. See [Caught failures](#caught-failures-outages-stay-unknown).
+An outage is not a "no". In `mapOutcome`, a business failure built with `fail()` gives `mapping.failed`, but a failure the library caught (a rule that threw or timed out, which carries a `caughtCause`) gives `onError` and calls `onErrorCaught` with the cause. In the policy above, a sanctions-service outage makes the sanctions check `review`, while a listed applicant makes it `declined`. The policy then merges that with the other checks, so an outage plus debt above 50% still ends `declined`. See [Caught failures](#caught-failures-outages-stay-unknown).
 
 ### Rules inside decisions
 
@@ -583,8 +584,8 @@ flowchart TD
 - Each outcome is a rounded end node where its path stops. There are no `passed` / `failed` terminals.
 - `combine` is a box with a fork and a `merge`. Its title says how outcomes merge and where the run stops, and the fork's edges are numbered in run order. `combineAll` says `parallel` and has no numbers. (The default `maxLabelLength` of 40 would cut this title, hence 60.)
 - `mapOutcome` draws the rule, then `pass` / `fail` edges to the mapped outcomes.
-- An exit with no known outcome (the merge, or a decision you wrote yourself) goes to one end node listing the declared set.
-- `onError` is not drawn, since almost any step can reach it, and `failEdges` has no effect.
+- Inside a `combine`, every exit of every child feeds its merge, whether it ends at an outcome or not. At the top level, an exit with no known outcome (the outer merge, or a decision you wrote yourself) goes to one end node listing the declared set.
+- `onError` is not drawn, since almost any step can reach it, and `failEdges` has no effect on these diagrams.
 - A decision you wrote yourself, a `named` decision, and a decision from another toolkit under `mapOutcome` each draw as one box by default. A hand-written decision on its own draws as a rule diagram, because nothing about its structure is recorded.
 
 ## Diagrams
@@ -658,7 +659,7 @@ toMermaid(pipeline, { direction: "LR", verbose: true, failEdges: true, maxLabelL
 | Option           | Default | Effect                                                                                                      |
 | ---------------- | ------- | ----------------------------------------------------------------------------------------------------------- |
 | `direction`      | `"TD"`  | `"TD"` (top down) or `"LR"` (left to right).                                                                |
-| `failEdges`      | `false` | Draw dotted edges from every step that can fail to a `failed` terminal. Off by default: they bury the happy path. No effect on decisions. |
+| `failEdges`      | `false` | Draw dotted edges from every step that can fail to a `failed` terminal. Off by default: they bury the happy path. No effect on diagrams of toolkit-built decisions. |
 | `verbose`        | `false` | Also show `withDebug`, `withTap`, `mapError` and `withLazyContext` (a group title when the wrapped rule is composite). |
 | `maxLabelLength` | `40`    | Longest label text, cut with `…` (minimum 2). Badges are never cut.                                          |
 

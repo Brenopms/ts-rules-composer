@@ -76,6 +76,15 @@ describe("README Decisions: Build a policy", () => {
     sanctionsService.isListed.mockRejectedValueOnce(new Error("down"));
     expect(await creditPolicy(applicant)).toEqual({ outcome: "review" });
   });
+
+  it("still declines a sanctions outage when debt is above 50%", async () => {
+    sanctionsService.isListed.mockRejectedValueOnce(new Error("down"));
+
+    // The sanctions check gives review; affordability declines, and declined wins.
+    expect(await creditPolicy({ ...applicant, monthlyDebt: 3_600 })).toEqual({
+      outcome: "declined",
+    });
+  });
 });
 
 describe("README Decisions: Declare the outcomes", () => {

@@ -77,7 +77,7 @@
       }
     },
     {
-      "includes": ["**/*.spec.ts", "examples/**"],
+      "includes": ["**/*.spec.ts", "examples/**", "src/test/helpers/**"],
       "linter": {
         "rules": {
           "style": {

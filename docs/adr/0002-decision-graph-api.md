@@ -57,9 +57,11 @@ subtree but draw differently:
 Both give the same `branch` node. In the first, each side can pass or fail.
 In the second, each side is an open exit to the decision's outcome. Inside a
 binary toolkit (one that declares both `"passed"` and `"failed"`), a raw rule
-child draws its `pass` and `fail` edges to `passed` / `failed` end nodes,
-and the printer can only tell it apart from a hand-written decision by
-`decisionIds`.
+child with recorded structure (a `pipeRules`, a rule `ifElse` and so on)
+draws its `pass` and `fail` edges to `passed` / `failed` end nodes, and the
+printer can only tell it apart from a toolkit node of the same shape by
+`decisionIds`. A rule leaf with no recorded structure, plain or `named`,
+draws as one box with an open exit, the same as a hand-written decision.
 
 ### 4. `version: 2`, `onError` recorded but not drawn, overrides kept internal
 
@@ -90,8 +92,9 @@ above rules it out.
   parameters and return types. The declarations changed form: the two
   `declare const` exports are now `declare function` overloads.
 - A hand-written decision passed on its own is indistinguishable from a rule
-  (nothing about its structure is recorded), so it renders as a rule diagram
-  with `passed` / `failed`. This is documented in the README.
+  (nothing about its structure is recorded), so it renders as a rule diagram:
+  a `passed` end, plus a `failed` end with `failEdges`. This is documented in
+  the README.
 - A renderer built on `toGraph` JSON can't tell a rule `ifElse` from a toolkit
   `ifElse` of hand-written decisions, so it can't redraw the built-in diagram
   exactly. Adding an optional public marker later would be additive, not
@@ -127,6 +130,6 @@ above rules it out.
   shapes.
 - **Drawing `onError`**: rejected. Almost every node can resolve to it, so the
   diagram would get an extra edge from nearly every node. `failEdges` has no
-  effect on decision diagrams for the same reason.
+  effect on diagrams of toolkit-built decisions for the same reason.
 - **Recording overrides in the public `GraphNode`**: not taken for 2.0, for
   the same reason as the marker: it is easy to add later and hard to remove.

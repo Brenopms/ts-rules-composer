@@ -75,7 +75,8 @@ const eligibility = credit.mapOutcome(
   { failed: "declined" },
 );
 
-// A listed applicant is declined; a sanctions-service outage gives "review".
+// This check declines a listed applicant and gives "review" for a
+// sanctions-service outage.
 const sanctions = credit.mapOutcome(isNotSanctioned, { failed: "declined" });
 
 const debtToIncome = (app: CreditApplication) =>
@@ -127,7 +128,7 @@ const fraudRisk: Decision<CreditApplication, CreditOutcome> = named(
   },
 );
 
-// New accounts asking for a lot always get a human look.
+// A new account asking for a lot gets at least a review.
 const newAccountLargeLoan = credit.ifElse(
   named(
     "new account asking over 20k",
