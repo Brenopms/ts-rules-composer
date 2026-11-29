@@ -4,36 +4,50 @@
 [![bundle size](https://img.shields.io/bundlephobia/minzip/ts-rules-composer)](https://bundlephobia.com/package/ts-rules-composer)
 [![license](https://img.shields.io/npm/l/ts-rules-composer)](LICENSE)
 
-A **dependency-free**, type-safe engine for composing business rules and policy checks into pipelines.
+Type-safe business rules and decisions for TypeScript. Write each check as a plain function, compose them into pipelines, and draw the result as a diagram straight from the code. No dependencies.
+
+```mermaid
+flowchart TD
+  input([input])
+  root{"debt above 50#37;"}
+  root_ifTrue(["declined"])
+  root_ifFalse{"debt above 35#37;"}
+  root_ifFalse_ifTrue(["review"])
+  root_ifFalse_ifFalse(["approved"])
+  input --> root
+  root -->|"yes"| root_ifTrue
+  root -->|"no"| root_ifFalse
+  root_ifFalse -->|"yes"| root_ifFalse_ifTrue
+  root_ifFalse -->|"no"| root_ifFalse_ifFalse
+```
+
+<sub>Drawn by `toMermaid` from the decision in [Quick start: decisions](#quick-start-decisions), without running it.</sub>
+
+- **Rules** answer yes or no. Combine them with `pipeRules`, `every`, `match`, `when` and friends, sync or async, with input, context and error types inferred end to end.
+- **Decisions** pick one outcome from a set you declare, such as `declined`, `review` or `approved`, and merge outcomes by precedence.
+- **Diagrams** come from the code you ship, so they never go stale.
+- **Outages aren't answers.** A check that throws or times out fails closed and keeps the error as `caughtCause`, so a decision sends it to `onError` (say, `review`) instead of reading it as a "no".
+- **Resilience built in:** retries, timeouts, memoization and fallbacks.
 
 ## Why
 
-Schema validators answer "is this data shaped correctly?". Business rules ask more: does this user have permission, is this order within their limit, did the fraud service say yes before the timeout? Those checks need shared context, async calls, branching, retries and timeouts.
+Schema validators answer "is this data shaped correctly?". Business rules ask more: does this user have permission, is this order within their limit, did the fraud service say yes before the timeout? Some questions have more than two answers: approve, send to review, or decline. These checks need shared context, async calls, branching, retries and timeouts.
 
-`ts-rules-composer` treats each check as a small function (a **rule**) and gives you combinators to wire rules together, with the input, context and error types inferred end to end. It complements schema validators such as `zod`; it does not replace them.
-
-Because a pipeline is plain data, you can also [draw it](#diagrams): `toMermaid` turns the rules you actually ship into a flowchart, without running them. The diagram comes from the code, so it never goes stale.
+`ts-rules-composer` treats each check as a small function and gives you combinators to wire them together. It complements schema validators such as `zod`; it does not replace them.
 
 ## Contents
 
-- [Installation](#installation)
-- [Quick start](#quick-start)
-- [Features](#features)
-- [Core concepts](#core-concepts)
-- [Usage examples](#usage-examples)
-- [Decisions](#decisions)
-- [Diagrams](#diagrams)
-- [Error handling](#error-handling-standardization)
-- [Guardrails and policy checks](#guardrails-and-policy-checks)
-- [Context cloning](#context-cloning-options)
-- [Best practices](#best-practices)
-- [Comparison to other libraries](#comparison-to-other-libraries)
+- [Install](#install)
+- [Quick start: rules](#quick-start-rules)
+- [Quick start: decisions](#quick-start-decisions)
+- [Concepts](#concepts)
+- Guides: [Decisions](#decisions) · [Diagrams](#diagrams) · [Errors and outages](#errors-and-outages) · [Guardrails and policy checks](#guardrails-and-policy-checks) · [Context cloning](#context-cloning)
+- [Examples](#examples)
 - [API reference](#api-reference)
-- [Cheat sheet](#cheat-sheet)
+- [Comparison to other libraries](#comparison-to-other-libraries)
 - [Upgrading from 1.x](#upgrading-from-1x)
-- [Contributing](#contributing)
 
-## Installation
+## Install
 
 ```bash
 npm install ts-rules-composer
@@ -45,7 +59,7 @@ pnpm add ts-rules-composer
 
 Requires Node.js 22 or later, or a modern browser.
 
-## Quick start
+## Quick start: rules
 
 ```typescript
 import { fail, match, named, pass, pipeRules } from "ts-rules-composer";
@@ -84,9 +98,7 @@ await validateCheckout({ items: 1, total: 900, payment: "paypal" }, { limit: 500
 // → { outcome: "failed", error: "Over the spending limit" }
 ```
 
-`pipeRules` runs rules in order and stops at the first failure. See [Core concepts](#core-concepts) for the model and the [API reference](#api-reference) for every combinator.
-
-### See it as a diagram
+`pipeRules` runs rules in order and stops at the first failure. See [Concepts](#concepts) for the model and the [API reference](#api-reference) for every combinator.
 
 The same pipeline, drawn without running it:
 
@@ -116,193 +128,65 @@ flowchart TD
 
 Diagrams show the names the engine can find, which is why the `match` accessor above uses `named("payment", ...)`. Unnamed functions print as `rule #1`. See [Diagrams](#diagrams) for options and naming tips.
 
-## Features
+## Quick start: decisions
 
-- **Composable**: build pipelines from combinators such as `when`, `unless`, `match`, `every` and `mapError`
-- **Decisions**: pick one of several outcomes (approve, review, decline) with `defineOutcomes`, merged by precedence
-- **Self-documenting**: `toMermaid` turns any pipeline into a flowchart that always matches the code, without running it
-- **Zero dependencies**: small and tree-shakeable (`sideEffects: false`)
-- **TypeScript first**: inference for inputs, contexts and errors
-- **Async ready**: mix sync and async rules
-- **Context-aware**: share state, services and configuration across rules
-- **Resilient**: retries, timeouts, memoization and fallbacks built in
-- **Extensible**: write your own combinators with the same `Rule` type
-- **Instrumented**: `withDebug` and `withTap` for logging and metrics
-- **Portable**: Node.js 22+ and modern browsers
+A decision returns one of the outcomes you declare. Declaration order is precedence: `declined` outranks `review`, which outranks `approved`.
 
-## Core Concepts
+```ts
+import { defineOutcomes, named } from "ts-rules-composer";
 
-### The Rule
+type Loan = { debtToIncome: number };
 
-At the heart of `ts-rules-composer` lies the **Rule** — a function that performs a single validation step.
+const loan = defineOutcomes(["declined", "review", "approved"], {
+  onError: "review",
+});
 
-Rules are:
+const debtAbove = (percent: number) =>
+  named(
+    `debt above ${percent}%`,
+    (app: Loan) => app.debtToIncome > percent / 100,
+  );
 
-- **Minimal**: they validate one thing only.
-- **Composable**: they can be combined using higher-order combinators.
-- **Pure** (ideally): they take an input and return a result, without mutating external state.
-- **Async-compatible**: all rules can be sync or async, and combinators handle both transparently.
-- **Context-aware**: optional `context` can be passed to any rule for dependency injection, configuration, or shared state.
+const decideLoan = loan.ifElse(
+  debtAbove(50),
+  "declined",
+  loan.ifElse(debtAbove(35), "review", "approved"),
+);
 
-#### Rule signature
+await decideLoan({ debtToIncome: 0.2 }); // { outcome: "approved" }
+await decideLoan({ debtToIncome: 0.4 }); // { outcome: "review" }
+await decideLoan({ debtToIncome: 0.6 }); // { outcome: "declined" }
+```
+
+`toMermaid(decideLoan)` draws the diagram at the top of this page. The [Decisions](#decisions) guide builds a full credit policy with rules, parallel checks and external services.
+
+## Concepts
+
+**Rule.** A function that checks one thing and returns `pass()` or `fail(error)`, sync or async:
 
 ```ts
 type Rule<TInput, TError = string, TContext = unknown> =
   (input: TInput, context?: TContext) => Promise<RuleResult<TError>> | RuleResult<TError>;
-```
 
-- `TInput` – the type of input the rule receives
-- `TError` – the type of error returned on failure (defaults to `string`)
-- `TContext` – optional shared context object passed to the rule
-- `Result` – your rule can return synchronously or asynchronously
-
-#### Rule result
-
-Rules must return one of two outcomes:
-
-```ts
 type RuleResult<TError = string> =
   | { outcome: "passed" }
   | { outcome: "failed"; error: TError };
 ```
 
-Aggregating combinators change the error type: `every` and `oneOf` return a rule whose error is `TError[]` (one entry per failed rule), while `pipeRules`, `composeRules` and the rest keep a single `TError`.
+`every` and `oneOf` collect errors, so their error type is `TError[]`. The other combinators keep a single `TError`.
 
-Use the utility functions `pass()` and `fail(error)` to return results:
+**Decision.** A function that returns `{ outcome }`, one label from a set declared with `defineOutcomes`. Every rule is a decision with the outcomes `"passed"` and `"failed"`. See [Decisions](#decisions).
 
-```ts
-import { pass, fail } from 'ts-rules-composer';
-
-const isEven = (n: number) =>
-  n % 2 === 0 ? pass() : fail("Must be even");
-```
-
-#### Context example
-
-Context is optional but powerful. It lets rules access external services, user configuration, or metadata.
+**Context.** An optional second argument for services, configuration or the current user. Combinators pass it to every child, so a rule deep in a pipeline gets it too.
 
 ```ts
-type Ctx = { threshold: number };
+type Ctx = { limit: number };
 
-const isAboveThreshold = (n: number, ctx?: Ctx) =>
-  n > (ctx?.threshold ?? 0) ? pass() : fail("Below threshold");
+const withinLimit = (order: Order, ctx?: Ctx) =>
+  order.total <= (ctx?.limit ?? 1000) ? pass() : fail("Over the spending limit");
 ```
 
-When composing rules, context will be passed automatically to all child rules.
-
-#### Composing rules
-
-Rules are designed to be combined using **combinators** like `pipeRules`, `every`, `oneOf`, `when`, and `match`.
-
-```ts
-import { pipeRules } from 'ts-rules-composer';
-
-const validate = pipeRules([
-  isEven,
-  isAboveThreshold
-]);
-
-const result = await validate(4, { threshold: 2 });
-// → { outcome: "passed" }
-
-const result2 = await validate(3, { threshold: 2 });
-// → { outcome: "failed", error: "Must be even" }
-```
-
----
-
-Each rule is a **unit of validation** that plugs into powerful composition pipelines. You write simple rules and then combine them into expressive, testable flows using composable logic.
-
-## Usage Examples
-
-Complete, type-checked examples (they are compiled by `npm run typecheck`).
-
-Rules:
-
-- [User registration](./examples/user-registration.example.ts): `pipeRules`, `every`, `mapError`, `withMemoize`
-- [Financial transaction](./examples/financial-transaction.example.ts): `match`, `when`, `withRetry`, `withTimeout`, `withMemoize`
-- [Model deployment](./examples/model-deployment.example.ts): `pipeRules`, `inject`, `withMemoize`
-
-Decisions:
-
-- [Content moderation](./examples/content-moderation.example.ts): remove, review or allow; parallel classifiers with `combineAll`
-- [Insurance claim](./examples/insurance-claim.example.ts): deny, investigate or pay; a paperwork toolkit of rules inside a claims decision
-- [KYC onboarding](./examples/kyc-onboarding.example.ts): rejected, manual review or verified; checks mapped with `mapOutcome`
-- [Prescription dispensing](./examples/prescription-dispensing.example.ts): refuse, pharmacist review or dispense; rules with `withRetry`, `withTimeout` and `withLazyContext` inside a decision
-
-### Sketch: financial transaction pipeline
-
-A sketch of how the combinators compose. Helper rules and services (`fraudService`, `validateCardNumber`, `bankAuthCheck` and so on) are assumed; see the linked file above for the runnable version.
-
-```typescript
-import {
-  pipeRules,
-  match,
-  withRetry,
-  withMemoize,
-  withTimeout,
-  when
-} from 'ts-rules-composer';
-
-// 1. Basic validators
-const validateAmount = (tx: Transaction) =>
-  tx.amount > 0 ? pass() : fail("Amount must be positive");
-
-const validateCurrency = (tx: Transaction) =>
-  SUPPORTED_CURRENCIES.includes(tx.currency)
-    ? pass()
-    : fail(`Unsupported currency: ${tx.currency}`);
-
-// 2. Memoized fraud check (cached for 5 minutes)
-const checkFraudRisk = withMemoize(
-  async (tx: Transaction) => {
-    const risk = await fraudService.assess(tx);
-    return risk.score < 5 ? pass() : fail("High fraud risk");
-  },
-  tx => JSON.stringify([tx.userId, tx.amount, tx.recipient]),
-  { ttl: 300000 }
-);
-
-// 3. Payment method handling
-const validatePaymentMethod = match(
-  tx => tx.paymentType,
-  {
-    "credit_card": pipeRules([
-      validateCardNumber,
-      validateExpiry,
-      withTimeout(bankAuthCheck, 3000, "Bank auth timeout")
-    ]),
-    "crypto": validateWalletAddress,
-    "bank_transfer": validateIBAN
-  }
-);
-
-// 4. Complete pipeline
-const validateTransaction = pipeRules([
-  validateAmount,
-  validateCurrency,
-  
-  // Only run fraud check for transactions > $1000
-  when(
-    tx => tx.amount > 1000,
-    withRetry(checkFraudRisk, { attempts: 2 })
-  ),
-  
-  validatePaymentMethod,
-  
-  // Compliance check (different for business/personal)
-  match(
-    tx => tx.accountType,
-    {
-      "business": validateBusinessTransfer,
-      "personal": validatePersonalTransfer
-    }
-  )
-]);
-
-// Usage
-const result = await validateTransaction(paymentRequest);
-```
+**Caught failure.** When a rule throws, rejects or times out, the library returns a failed result that carries the caught value as `caughtCause`. It is an outage, not a business "no", and the combinators keep the two apart. See [Errors and outages](#errors-and-outages).
 
 ## Decisions
 
@@ -683,413 +567,139 @@ A diagram can only show names the engine can find. Name your rules, predicates, 
 - An anonymous function passed through a decorator loses the `const` name: `const x = withMemoize(async () => ...)` prints `rule #n`. Name the inner function, as in `withMemoize(named("checkFraudRisk", async () => ...), ...)`.
 - A plain function you write yourself is drawn as one leaf, even if it calls other rules inside. Only this package's combinators are described structurally.
 
-## Error Handling Standardization
+## Errors and outages
 
-This library provides consistent error handling across all validation operations through a standardized system:
+### Safe and unsafe mode
 
-### Core Principles
+Every combinator runs in **`safe`** mode by default: a rule, predicate or accessor that throws or rejects, or returns something that isn't a result, gives a failed result instead of an exception. Choose the mode per composition:
 
-1. **No Uncaught Exceptions (in `safe` mode, the default)** - Errors are converted to `RuleResult` objects. `unsafe` mode lets them propagate
-2. **Type Safety** - Custom error types are preserved throughout operations
-3. **Flexible Control** - Choose between safety and performance with error handling modes
-
-### Standardization Functions
-
-| Function                | Purpose                                                                 |
-|-------------------------|-------------------------------------------------------------------------|
-| `withSafeError`         | Wraps rules to catch exceptions and convert to failed validation results|
-| `withSafePredicate`     | Safely handles predicate functions that may throw                       |
-| `getNormalizedRule`     | Applies consistent error handling to single rules                       |
-| `getNormalizedRules`    | Batch processes multiple rules with standardized error handling         |
-
-### Error Handling Modes
-
-Configure via `RuleSafetyOptions`:
-
-```typescript
-{
-  errorHandlingMode?: 'safe' | 'unsafe',  // Default: 'safe'
-  errorTransform?: (error: unknown) => TError // Custom error conversion
-}
-```
-
-**Modes**:
-
-- `safe`: (Default) All errors are caught and converted to validation failures. These failures keep the original error as `caughtCause`, so they stay distinguishable from business failures (see [Caught failures](./MIGRATING.md#caught-failures-outages-stay-unknown)).
-- `unsafe`: Lets exceptions propagate (for performance-critical paths). `errorTransform` has no effect in this mode, so passing both is a compile error.
-
-### Error Flow
-
-```mermaid
-graph TD
-    A[Raw Error] -->|Thrown| B{Handling Mode?}
-    B -->|safe| C[Convert to RuleResult]
-    B -->|unsafe| D[Propagate Exception]
-    C --> E[Apply errorTransform if provided]
-    E --> F[Return Failed Result]
-```
-
-### Error Handling Recipes
-
-1. **For validation logic**:
-
-   ```typescript
-   // Safe mode with custom error transformation
-   const rule = getNormalizedRule(myRule, {
-     errorTransform: (e) => ({ code: 500, message: String(e) })
-   });
-   ```
-
-2. **For performance-critical paths**:
-
-   ```typescript
-   // Unsafe mode - ensure calling code handles exceptions
-   const fastRule = getNormalizedRule(highPerfRule, {
-     errorHandlingMode: 'unsafe'
-   });
-   ```
-
-3. **Custom error types**:
-
-   ```typescript
-   type APIError = { status: number };
-   const apiRule: Rule<string, APIError> = /*...*/;
-   // Preserves APIError type through all transformations
-   ```
-
-### Debugging Tips
-
-Enable debug mode to get enhanced error information:
-
-```typescript
-import { withDebug } from 'ts-rules-composer';
-
-const debugRule = withDebug(myRule, {
-  onError: (error) => console.error('Rule failed:', error)
+```ts
+pipeRules(rules, {
+  errorHandlingMode: "safe", // the default
+  errorTransform: (e) => ({ code: 500, message: String(e) }), // the thrown value → your error type
 });
+
+pipeRules(hotPathRules, { errorHandlingMode: "unsafe" }); // exceptions propagate
 ```
 
-### Error Handling Precedence Rules
+- **`safe`** keeps the thrown value as `caughtCause` on the failed result. `errorTransform` builds its `error`.
+- **`unsafe`** lets exceptions propagate, for hot paths where the caller handles them. `errorTransform` has no effect there, so passing both is a compile error. Don't use it for policy checks: see [Guardrails](#guardrails-and-policy-checks).
 
-**Key Principle**: Composition configuration always overrides individual rule settings. This ensures consistent behavior within each composition block.
+To set the mode on a single rule, wrap it with `getNormalizedRule(rule, options)`, or with `withSafeError(rule, errorTransform?)` for safe mode. A composition's setting overrides its rules' settings:
 
-```mermaid
-graph TD
-    A[Composition Config] -->|Overrides| B[Individual Rule Config]
-    style A stroke:#28cc9e,stroke-width:2px
-    style B stroke:#ff9f43
-```
+| Composition mode | Rule mode     | Effective behavior         |
+| ---------------- | ------------- | -------------------------- |
+| `safe`           | Any           | All rules run in safe mode |
+| `unsafe`         | Not specified | Rule's native behavior     |
+| `unsafe`         | `safe`        | Rule runs in safe mode     |
+| `unsafe`         | `unsafe`      | Rule runs in unsafe mode   |
 
-#### Hierarchy of Control
+### Outages versus business failures
 
-1. **Composition-Level Setting** (Highest priority)
-   - `pipeRules/composeRules/every/oneOf` configurations
-2. **Rule-Level Configuration** (Only applies if composition allows)
-   - `getNormalizedRule` settings
-3. **Global Default** (`safe` mode)
+`fail("Insufficient funds")` is a business answer. A rule that threw, rejected or timed out is an outage: nobody knows the answer. Its failed result carries `caughtCause`, and the combinators treat it as unknown:
 
-#### Behavior Matrix
+- `not` returns it unchanged instead of inverting it into a pass.
+- `withRetry` counts it as `"thrown"`, so `retryOn: "thrown"` retries outages but never a `fail(...)`.
+- `withMemoize` doesn't cache it.
+- A decision's `mapOutcome` sends it to `onError` instead of the `failed` mapping.
 
-| Composition Mode | Rule Mode       | Effective Behavior       |
-|------------------|-----------------|--------------------------|
-| `safe`           | Any             | All rules run in safe mode |
-| `unsafe`         | Not specified   | Rule's native behavior    |
-| `unsafe`         | `safe`          | Rule runs in safe mode    |
-| `unsafe`         | `unsafe`        | Rule runs in unsafe mode  |
-
-#### Examples
-
-**1. Composition Forces Safe Mode** (Overrides all rules)
-
-```typescript
-// All rules will use safe mode regardless of their own config
-const pipeline = pipeRules([
-  unsafeRule,                // Will be forced to safe mode
-  getNormalizedRule(rule, {  // Configuration ignored
-    errorHandlingMode: 'unsafe' 
-  })
-], {
-  errorHandlingMode: 'safe'  // ← Takes precedence
-})
-```
-
-**2. Unsafe Composition with Mixed Rules**
-
-```typescript
-// Rules can specify their own mode since composition allows it
-const pipeline = pipeRules([
-  unsafeRule,                // Runs in unsafe mode
-  getNormalizedRule(rule, {  // Runs in safe mode
-    errorHandlingMode: 'safe' 
-  })
-], {
-  errorHandlingMode: 'unsafe' // ← Allows rule-level configs
-})
-```
+To tell them apart yourself, check `"caughtCause" in result`. [MIGRATING.md](./MIGRATING.md#caught-failures-outages-stay-unknown) has the full table, combinator by combinator.
 
 ## Guardrails and policy checks
 
 When a rule decides whether something is allowed (a permission check, a safety policy, an LLM or fraud judge), a wrong "pass" costs more than a wrong "fail". These defaults and habits keep the failure side safe.
 
-- **Fail closed on errors.** In the default `safe` mode a thrown exception becomes a failed result, so a crashing check never passes. Do not use `errorHandlingMode: "unsafe"` on policy rules unless the caller handles exceptions. See [Error handling modes](#error-handling-modes).
+- **Fail closed on errors.** In the default `safe` mode a thrown exception becomes a failed result, so a crashing check never passes. Do not use `errorHandlingMode: "unsafe"` on policy rules unless the caller handles exceptions. See [Safe and unsafe mode](#safe-and-unsafe-mode).
 - **Never retry a decision.** `withRetry` retries failed results by default, so a "no" can be retried into a "yes". For policy checks use `retryOn: "thrown"`, which retries exceptions and caught failures (outages), never a business `fail(...)`. A caught failure isn't always transient (a bug or a malformed result is caught too), so filter by cause with `shouldRetry`. See [`withRetry`](#withretryrule-options).
 - **Keep the reason when retries run out.** `onExhausted: "last-error"` returns the final error instead of `"MAX_RETRIES_EXCEEDED"`.
 - **Key caches by identity.** `withMemoize` shares entries between callers with the same key, so include everything the verdict depends on (user, tenant, input id), build keys with `JSON.stringify([...])` rather than joining strings, and key by context when the result depends on who is asking. See [`withMemoize`](#withmemoizerule-keyfn-options).
 - **Time out as a failure.** `withTimeout` returns your `timeoutError` as a failed result, so a slow dependency blocks the action instead of letting it through. It is a caught failure, so a decision toolkit routes it to `onError` rather than reading it as a "no".
 - **Test the failure paths.** Assert that thrown errors, timeouts and exhausted retries all produce `outcome: "failed"`.
 
-## Context Cloning Options
+## Context cloning
 
-The library provides flexible context cloning strategies to balance between performance and correctness. You can control cloning behavior through `CompositionOptions`:
+Combinators pass the same context object to every child. To give a composition its own copy, set `cloneContext`:
 
-When `cloneContext` is enabled, the Context is cloned once for each composed Rule
-invocation. That clone is shared by all child Rules in that invocation, so changes
-made by one child Rule are visible to the others; the original Context is left
-unchanged.
-
-```typescript
-type CompositionOptions = {
-  cloneContext?: boolean;      // Enable/disable cloning
-  cloneStrategy?: "shallow" | "json" | "structured"; // Defaults to "json"
-} & RuleSafetyOptions;         // errorHandlingMode, errorTransform (see Error Handling)
+```ts
+pipeRules(rules, { cloneContext: true, cloneStrategy: "structured" });
 ```
 
-### Cloning Strategies
+The context is cloned once per call of the composed rule. That clone is shared by all its children, so a change made by one child is visible to the others, and the caller's context is left unchanged.
 
-The clone method is chosen by `cloneStrategy`. Without it, the JSON clone is used (it is never auto-upgraded to `structuredClone`):
+| `cloneStrategy`    | Speed   | Depth   | Special types* | Circular refs |
+| ------------------ | ------- | ------- | -------------- | ------------- |
+| `"json"` (default) | Fast    | Deep    | ❌ No          | ❌ No         |
+| `"shallow"`        | Fastest | Shallow | ❌ No          | ✅ Yes        |
+| `"structured"`     | Slow    | Deep    | ✅ Yes         | ✅ Yes        |
 
-| `cloneStrategy`   | Speed  | Depth | Special Types* | Circular Refs | Node.js | Browser |
-|-------------------|--------|-------|----------------|---------------|---------|---------|
-| `"shallow"`       | 🚀 Fast | Shallow | ❌ No         | ✅ Yes        | ✅      | ✅      |
-| `"structured"`    | 🐢 Slow | Deep  | ✅ Yes         | ✅ Yes        | ✅      | Modern  |
-| `"json"` (default) | 🏎 Fast | Deep  | ❌ No          | ❌ No         | ✅      | ✅      |
+*Date, Map, Set, RegExp and so on. `"structured"` uses `structuredClone` and falls back to the JSON clone where it isn't available.
 
-*Special Types: Date, Map, Set, RegExp, etc.
+## Examples
 
-### Cloning examples
+Complete, type-checked examples (they are compiled by `npm run typecheck`).
 
-**1. Default Behavior (JSON clone)**
+Rules:
 
-```typescript
-// Uses the JSON clone
-pipeRules(rules, { cloneContext: true })
-```
+- [User registration](./examples/user-registration.example.ts): `pipeRules`, `every`, `mapError`, `withMemoize`
+- [Financial transaction](./examples/financial-transaction.example.ts): `match`, `when`, `withRetry`, `withTimeout`, `withMemoize`
+- [Model deployment](./examples/model-deployment.example.ts): `pipeRules`, `inject`, `withMemoize`
 
-**2. Force Shallow Clone**
+Decisions:
 
-```typescript
-// Fastest option - only clones top-level properties
-pipeRules(rules, { cloneContext: true, cloneStrategy: "shallow" })
-```
+- [Content moderation](./examples/content-moderation.example.ts): remove, review or allow; parallel classifiers with `combineAll`
+- [Insurance claim](./examples/insurance-claim.example.ts): deny, investigate or pay; a paperwork toolkit of rules inside a claims decision
+- [KYC onboarding](./examples/kyc-onboarding.example.ts): rejected, manual review or verified; checks mapped with `mapOutcome`
+- [Prescription dispensing](./examples/prescription-dispensing.example.ts): refuse, pharmacist review or dispense; rules with `withRetry`, `withTimeout` and `withLazyContext` inside a decision
 
-**3. Force Structured Clone**
+## API reference
 
-```typescript
-// Most accurate - preserves special object types
-pipeRules(rules, { cloneContext: true, cloneStrategy: "structured" })
-// Falls back to the JSON clone if structuredClone isn't available
-```
+Every function below comes from `ts-rules-composer`, except `toMermaid`, which comes from `ts-rules-composer/mermaid`. Combinators that take `options` accept `errorHandlingMode` and `errorTransform` ([Errors and outages](#errors-and-outages)); `pipeRules`, `composeRules` and `every` also accept `cloneContext` and `cloneStrategy` ([Context cloning](#context-cloning)).
 
-## Best Practices
+### Results
 
-1. **Small Rules** - Keep each rule focused
-2. **Pure Functions** - Avoid side effects in rules
-3. **Memoize** - Cache expensive validations
-4. **Type Narrowing** - Use `requireContextRule` for safety
-5. **Instrument** - Add metrics in production
+| Function | What it does |
+| --- | --- |
+| `pass()` | A passing result: `{ outcome: "passed" }`. |
+| `fail(error)` | A failing result: `{ outcome: "failed", error }`. |
 
-## Comparison to Other Libraries
+### Compose
 
-While many libraries focus on schema validation or static rules, `ts-rules-composer` is designed specifically for **composable business logic**, dynamic workflows, and contextual validation pipelines.
+| Function | What it does |
+| --- | --- |
+| `pipeRules(rules, options?)` | Runs rules in order and stops at the first failure. |
+| `composeRules(rules, options?)` | Like `pipeRules`, right to left. |
+| `every(rules, options?)` | Runs all rules at once; fails with every error (`TError[]`). |
+| `oneOf(rules, options?)` | Passes if any rule passes; otherwise fails with every error (`TError[]`). |
+| `pipe(value, ...fns)` | Plain function piping: `pipe(5, double, addThree)`. Typed up to 10 functions. |
 
-Here’s how it compares to popular alternatives:
+### Control flow
 
-| Library                                                                  | Type                    | Async | Context-Aware | Type Inference | Notes                                            |
-| ------------------------------------------------------------------------ | ----------------------- | ----- | ------------- | -------------- | ------------------------------------------------ |
-| **`ts-rules-composer`**                                                  | Rule engine, functional | ✅     | ✅             | ✅              | Built for composing complex, contextual rules    |
-| [`zod`](https://github.com/colinhacks/zod)                               | Schema validation       | ✅     | ❌             | ✅              | Excellent for static object validation           |
-| [`io-ts`](https://github.com/gcanti/io-ts)                               | Runtime type validation | ✅     | ❌             | ✅              | Powerful but requires deep functional patterns   |
-| [`json-rules-engine`](https://github.com/CacheControl/json-rules-engine) | Declarative JSON rules  | ✅     | ❌             | ❌              | Config-based rules, limited type safety          |
-| [`casl`](https://casl.js.org/)                                           | Authorization DSL       | ✅     | ✅             | ⚠️ Limited     | Great for access control, not general validation |
+| Function | What it does |
+| --- | --- |
+| `when(predicate, rule, options?)` | Runs `rule` only when `predicate` is true; passes otherwise. |
+| `unless(predicate, rule, options?)` | Runs `rule` only when `predicate` is false. |
+| `ifElse(predicate, ifRule, elseRule?, options?)` | Picks one of two rules. Without `elseRule`, the false branch passes. |
+| `match(accessor, cases, defaultCase?, options?)` | Picks a rule by key: `match((o) => o.payment, { card: checkCard, paypal: checkPaypal })`. `defaultCase` is a rule or an error. |
+| `not(rule, error, options?)` | Inverts a rule. A caught failure stays a failure. |
+| `withFallback(mainRule, fallbackRule, options?)` | Runs `fallbackRule` when `mainRule` fails; `onlyFallbackOn(error)` narrows when. |
 
----
+### Errors
 
-### When to use `ts-rules-composer`
+| Function | What it does |
+| --- | --- |
+| `mapError(rule, transform)` | Maps the `error` of a failure; keeps `caughtCause`. |
+| `withSafeError(rule, errorTransform?)` | Turns a throw or rejection into a caught failure. |
+| `withSafePredicate(predicate, errorTransform?)` | The same for a predicate. |
+| `getNormalizedRule(rule, options?)`, `getNormalizedRules(rules, options?)` | Apply `errorHandlingMode` / `errorTransform` to one rule or a list. |
 
-Choose `ts-rules-composer` when your validation or rule logic:
+### Resilience
 
-- Involves **multiple branching paths**, retries, timeouts, or side effects
-- Requires **shared context** (e.g. user metadata, database, external services)
-- Needs **clean separation** of rule logic and pipeline composition
-- Must run in both **Node.js or the browser**
-- Should remain **type-safe** and **composable**
-
-This library is not meant to replace schema validators like `zod`, but to complement them — it's ideal when your business logic **cannot be expressed declaratively** or **requires orchestration** of multiple validation steps.
-
-## API Reference
-
-### Core Functions
-
-#### `pipeRules(rules, options?)`  
-
-Sequentially executes rules left-to-right (fails fast)  
-
-```typescript
-const validateUser = pipeRules([
-  validateEmailFormat,
-  checkEmailUnique,
-  validatePassword
-], { cloneContext: true })
-```
-
-#### `composeRules(rules, options?)`  
-
-Sequentially executes rules right-to-left (fails fast)  
-
-```typescript
-const processInput = composeRules([
-  normalizeData,
-  validateInput,
-  sanitizeInput
-])
-```
-
-#### `every(rules, options?)`  
-
-Runs rules in parallel (collects all errors)  
-
-```typescript
-const validateProfile = every([
-  validateAvatar,
-  validateBio,
-  validateLinks
-])
-```
-
-### Control Flow
-
-#### `match(accessor, cases, defaultCase?, options?)`  
-
-Pattern matching routing
-
-```typescript
-const validatePayment = match(
-  order => order.payment.type,
-  {
-    credit: validateCreditCard,
-    paypal: validatePaypal,
-    crypto: validateCrypto
-  },
-  fail("Unsupported payment method")
-)
-```
-
-#### `when(condition, rule, options?)`  
-
-Executes only if condition is true  
-
-```typescript
-const validateAdmin = when(
-  user => user.role === "admin",
-  checkAdminPrivileges
-)
-```
-
-#### `unless(condition, rule, options?)`  
-
-Executes only if condition is false  
-
-```typescript
-const validateGuest = unless(
-  user => user.isVerified,
-  requireVerification
-)
-```
-
-#### `ifElse(condition, ifRule, elseRule?, options?)`  
-
-Branch between two rules  
-
-```typescript
-const validateAge = ifElse(
-  user => user.age >= 18,
-  validateAdult,
-  validateMinor
-)
-```
-
-#### `oneOf(rules, options?)`  
-
-Tries rules until one passes  
-
-```typescript
-const validateContact = oneOf(
-  validateEmail,
-  validatePhone,
-  validateUsername
-)
-```
-
-#### `withFallback(mainRule, fallbackRule, options?)`  
-
-Fallback when main rule fails  
-
-```typescript
-const validateWithFallback = withFallback(
-  primaryValidation,
-  backupValidation
-)
-```
-
-### Error Handling
-
-#### `mapError(rule, transform)`  
-
-Transforms error output  
-
-```typescript
-const friendlyErrors = mapError(
-  validatePassword,
-  err => `Security error: ${err}`
-)
-```
-
-#### `not(rule, error, options?)`  
-
-Inverts rule logic  
-
-```typescript
-const isNotBanned = not(
-  checkBanStatus,
-  "Account must be active"
-)
-```
-
-A caught failure (an outage, carrying `caughtCause`) is returned unchanged: an unknown result is not inverted into a pass.
-
-#### `withSafeError(rule, errorTransform?)`  
-
-Wraps a rule to catch errors and convert them to failed RuleResults
-
-```typescript
-const customSafeRule = withSafeError(riskyRule, e => ({
-  code: 500,
-  message: String(e)
-}));
-```
-
-#### `withSafePredicate(rule, errorTransform?)`  
-
-Wraps a predicate function with error handling and type safety
-
-```typescript
-const safePredicate = withSafePredicate(
-  (input: string) => input.length > 5,
-  (err) => `Predicate failed: ${String(err)}`
-);
-```
-
-### Performance
+| Function | What it does |
+| --- | --- |
+| `withMemoize(rule, keyFn, options?)` | Caches results by key. [Details](#withmemoizerule-keyfn-options). |
+| `withTimeout(rule, ms, timeoutError, options?)` | Fails with `timeoutError` when the rule is too slow. [Details](#withtimeoutrule-ms-timeouterror-options). |
+| `withRetry(rule, options)` | Retries failures and throws. [Details](#withretryrule-options). |
+| `calculateDelay(strategy, attempt, initialDelayMs)` | The delay `withRetry` waits before an attempt: `"fixed"`, `"linear"`, `"exponential"` or your own function of `attempt`. |
 
 #### `withMemoize(rule, keyFn, options?)`  
 
@@ -1168,153 +778,49 @@ const keepsReason = withRetry(flakyServiceCheck, {
 })
 ```
 
-### Context Management
+### Context
 
-#### `requireContextRule(error, rule, typeGuard?)`  
-
-Enforces context requirements  
-
-```typescript
-const authRule = requireContextRule(
-  "Authentication required",
-  (input, ctx: AuthContext) => checkPermissions(ctx.token),
-  (ctx): ctx is AuthContext => !!ctx?.token
-)
-```
-
-#### `withLazyContext(loader, rule)`  
-
-Lazy-loads context  
-
-```typescript
-const profileRule = withLazyContext(
-  userId => fetchProfile(userId),
-  validateProfile
-)
-```
-
-#### `hasContext(ctx)`  
-
-Type guard for context  
-
-```typescript
-if (hasContext<AuthContext>(context)) {
-  // context is now typed as AuthContext
-}
-```
+| Function | What it does |
+| --- | --- |
+| `requireContextRule(error, rule, contextCheck?)` | Fails with `error` unless the context passes `contextCheck` (default: the context is defined); `rule` then gets a typed context. |
+| `withLazyContext(loader, rule)` | Builds the context from the input (`loader(input)`) before running `rule`. A loader throw is a caught failure. |
+| `hasContext(ctx)` | Type guard: `if (hasContext<AuthContext>(context)) { … }`. |
+| `inject(dependency, ruleFactory)` | Builds a rule from a dependency: `inject(db, (db) => (id) => …)`. |
+| `validateField(getter, rule, defaultValue?)` | Runs `rule` on one field of the input: `validateField((u) => u.email, isEmail)`. |
 
 ### Instrumentation
 
-#### `withDebug(rule, options)`  
+| Function | What it does |
+| --- | --- |
+| `withDebug(rule, options)` | Calls `onStart`, `onEnd` and `onError` hooks around a rule; `options` can be just a name. |
+| `tap(effect)` | A pipeline step that runs `effect(input, context)` and passes. An effect that throws is logged, not failed. |
+| `withTap(effect, options?)` | Returns a wrapper: `withTap((input, result) => track(result))(rule)` runs `effect` after `rule` without changing its result. |
 
-Adds debug logging  
+### Decision toolkit
 
-```typescript
-const debugRule = withDebug(validateOrder, {
-  name: "OrderValidation",
-  onEnd: (input, result) => console.log(result)
-})
-```
+| Function | What it does |
+| --- | --- |
+| `defineOutcomes(outcomes, { onError, onErrorCaught? })` | Declares the outcome set, in precedence order, and returns its toolkit: `outcome`, `ifElse`, `match`, `combine`, `combineAll`, `mapOutcome`, `resolvers`. See [Declare the outcomes](#declare-the-outcomes). |
 
-#### `tap(effect)`  
+### Diagram functions
 
-Creates a standalone tap effect for use in composition pipelines
+| Function | What it does |
+| --- | --- |
+| `toMermaid(ruleOrDecision, options?)` | Mermaid flowchart source. From `ts-rules-composer/mermaid`. [Options](#options). |
+| `toGraph(ruleOrDecision)` | The same structure as JSON (`version: 2`). |
+| `named(name, fn)` | Names a rule, predicate, accessor or decision for diagrams. Doesn't change behavior. |
 
-```typescript
-pipeRules([
-  tap((input) => console.log('Processing: ', input)),
-  validateInput
-])
-```
+## Comparison to other libraries
 
-#### `withTap(effect, options?)`  
+| Library | Type | Async | Context-aware | Type inference | Notes |
+| --- | --- | --- | --- | --- | --- |
+| **`ts-rules-composer`** | Rules and decisions, functional | ✅ | ✅ | ✅ | Composes contextual rules and multi-outcome decisions; draws them |
+| [`zod`](https://github.com/colinhacks/zod) | Schema validation | ✅ | ❌ | ✅ | Excellent for static object validation |
+| [`io-ts`](https://github.com/gcanti/io-ts) | Runtime type validation | ✅ | ❌ | ✅ | Powerful but requires deep functional patterns |
+| [`json-rules-engine`](https://github.com/CacheControl/json-rules-engine) | Declarative JSON rules | ✅ | ❌ | ❌ | Config-based rules, limited type safety |
+| [`casl`](https://casl.js.org/) | Authorization DSL | ✅ | ✅ | ⚠️ Limited | Great for access control, not general validation |
 
-Wraps a rule with side effects without modifying its result
-
-```typescript
-const loggedRule = withTap((input, result) => {
-  analytics.trackValidation(input, result)
-})
-
-const ruleResult = await loggedRule(input)
-```
-
-### Utilities
-
-#### `pass()`  
-
-Creates success result  
-
-```typescript
-const success = pass()
-```
-
-#### `fail(error)`  
-
-Creates failure result  
-
-```typescript
-const failure = fail("Invalid input")
-```
-
-#### `validateField(getter, rule, defaultValue?)`  
-
-Validates object fields  
-
-```typescript
-const validateEmail = validateField(
-  user => user.email,
-  validateEmailFormat
-)
-```
-
-#### `inject(dependency, ruleFactory)`  
-
-Dependency injection  
-
-```typescript
-const createDbRule = (db: Database) => (input: string) =>
-  db.exists(input) ? pass() : fail("Not found")
-
-const dbRule = inject(database, createDbRule)
-```
-
-## Cheat Sheet
-
-### Core
-
-| Function | Description | Example |
-|----------|-------------|---------|
-| `pipeRules` | Sequential validation left-right (fail-fast) | `pipeRules([checkA, checkB])` |
-| `composeRules` | Sequential validation right-left (fail-fast) | `composeRules([checkA, checkB])` |
-| `every` | Parallel validation (collect all errors) | `every([checkX, checkY])` |
-| `match` | Pattern matching routing | `match(getUserType, { admin: ruleA, user: ruleB })` |
-| `ifElse` | Conditional routing | `ifElse(isUnderAge, validateMinorAccount, validateAdultAccount)` |
-
-### Combinators (summary)
-
-| Combinator | Purpose | Example |
-|------------|---------|---------|
-| `when` | Conditional execution | `when(isAdmin, validateAdmin)` |
-| `unless` | Negative condition | `unless(isGuest, validateAccount)` |
-| `not` | Invert rule logic | `not(isBanned, "Must not be banned")` |
-| `oneOf` | First-successful validation | `oneOf([validateV1, validateV2])` |
-| `withFallback` | Fallback rule | `withFallback(primary, backup)` |
-
-### Performance (summary)
-
-| Utility | Use Case | Example |
-|---------|----------|---------|
-| `withMemoize` | Cache results | `withMemoize(expensiveCheck, input => input.id, { ttl: 30000 })` |
-| `withTimeout` | Add time limit | `withTimeout(networkCall, 3000, "Timeout")` |
-| `withRetry` | Automatic retries | `withRetry(unstableAPI, { attempts: 3 })` |
-
-### Instrumentation (summary)
-
-| Tool | Purpose | Example |
-|------|---------|---------|
-| `withDebug` | Debug logging | `withDebug(rule, { name: "Validation" })` |
-| `tap` | Side effects | `tap((input, context) => log(input))` |
+Choose `ts-rules-composer` when your logic branches, calls services, needs retries or timeouts, has more than two possible answers, or should stay type-safe and testable as it grows. Validate the data's shape with a schema library first, then run the rules.
 
 ## Upgrading from 1.x
 
