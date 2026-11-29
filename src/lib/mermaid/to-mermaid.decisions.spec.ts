@@ -509,6 +509,35 @@ describe("toMermaid on a toolkit combine", () => {
       );
     });
 
+    it("numbers the fork edge into a mapped raw Rule child of a sequential combine", () => {
+      expect(
+        toMermaid(paperwork.combine([pipeRules([hasForm]), signed]), wide),
+      ).toBe(
+        [
+          "flowchart TD",
+          "  input([input])",
+          '  subgraph root_sg["combine: strongest wins, in order, stops at failed"]',
+          '  root_in(("fork"))',
+          '  root_decisions_0_steps_0["has form"]',
+          '  root_decisions_0_passed(["passed"])',
+          '  root_decisions_0_failed(["failed"])',
+          '  root_decisions_1["signed"]',
+          '  root_out(("merge"))',
+          "  end",
+          '  outcome(["failed / passed"])',
+          "  input --> root_in",
+          '  root_in -->|"1"| root_decisions_0_steps_0',
+          '  root_decisions_0_steps_0 -->|"pass"| root_decisions_0_passed',
+          '  root_decisions_0_steps_0 -.->|"fail"| root_decisions_0_failed',
+          "  root_decisions_0_passed --> root_out",
+          "  root_decisions_0_failed --> root_out",
+          '  root_in -->|"2"| root_decisions_1',
+          "  root_decisions_1 --> root_out",
+          "  root_out --> outcome",
+        ].join("\n"),
+      );
+    });
+
     it("draws a combine under another toolkit's mapOutcome as one box titled like the combine", () => {
       const paperworkCheck = paperwork.combine([pipeRules([hasForm]), signed]);
 
