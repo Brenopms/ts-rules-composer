@@ -571,7 +571,7 @@ A diagram can only show names the engine can find. Name your rules, predicates, 
 
 ### Safe and unsafe mode
 
-Every combinator runs in **`safe`** mode by default: a rule, predicate or accessor that throws or rejects, or returns something that isn't a result, gives a failed result instead of an exception. Choose the mode per composition:
+Compositions run in **`safe`** mode by default: inside `pipeRules`, `composeRules`, `every` or `oneOf`, a rule, predicate or accessor that throws or rejects, or returns something that isn't a result, gives a failed result instead of an exception. A rule you call on its own isn't protected: wrap it with `withSafeError`. Choose the mode per composition:
 
 ```ts
 pipeRules(rules, {
@@ -624,7 +624,7 @@ Combinators pass the same context object to every child. To give a composition i
 pipeRules(rules, { cloneContext: true, cloneStrategy: "structured" });
 ```
 
-The context is cloned once per call of the composed rule. That clone is shared by all its children, so a change made by one child is visible to the others, and the caller's context is left unchanged.
+The context is cloned once per call of the composed rule. That clone is shared by all its children, so a change made by one child is visible to the others, and the caller's context is left unchanged. With `"shallow"`, nested objects are still shared with the caller.
 
 | `cloneStrategy`    | Speed   | Depth   | Special types* | Circular refs |
 | ------------------ | ------- | ------- | -------------- | ------------- |
@@ -653,7 +653,7 @@ Decisions:
 
 ## API reference
 
-Every function below comes from `ts-rules-composer`, except `toMermaid`, which comes from `ts-rules-composer/mermaid`. Combinators that take `options` accept `errorHandlingMode` and `errorTransform` ([Errors and outages](#errors-and-outages)); `pipeRules`, `composeRules` and `every` also accept `cloneContext` and `cloneStrategy` ([Context cloning](#context-cloning)).
+Every function below comes from `ts-rules-composer`, except `toMermaid`, which comes from `ts-rules-composer/mermaid`. An `options` argument accepts `errorHandlingMode` and `errorTransform` ([Errors and outages](#errors-and-outages)), except on `withRetry` and `withDebug`, which take their own options; `pipeRules`, `composeRules` and `every` also accept `cloneContext` and `cloneStrategy` ([Context cloning](#context-cloning)).
 
 ### Results
 
@@ -786,7 +786,7 @@ const keepsReason = withRetry(flakyServiceCheck, {
 | `withLazyContext(loader, rule)` | Builds the context from the input (`loader(input)`) before running `rule`. A loader throw is a caught failure. |
 | `hasContext(ctx)` | Type guard: `if (hasContext<AuthContext>(context)) { … }`. |
 | `inject(dependency, ruleFactory)` | Builds a rule from a dependency: `inject(db, (db) => (id) => …)`. |
-| `validateField(getter, rule, defaultValue?)` | Runs `rule` on one field of the input: `validateField((u) => u.email, isEmail)`. |
+| `validateField(getter, rule, defaultValue?, options?)` | Runs `rule` on one field of the input: `validateField((u) => u.email, isEmail)`. |
 
 ### Instrumentation
 
