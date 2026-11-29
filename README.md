@@ -215,11 +215,20 @@ Each rule is a **unit of validation** that plugs into powerful composition pipel
 
 ## Usage Examples
 
-Complete, type-checked examples (they are compiled by `npm run typecheck`):
+Complete, type-checked examples (they are compiled by `npm run typecheck`).
 
-- [User Registration](./examples/user-registration.example.ts)
-- [Financial Transaction Validation](./examples/financial-transaction.example.ts)
-- [Model Deployment Validator](./examples/model-deployment.example.ts)
+Rules:
+
+- [User registration](./examples/user-registration.example.ts): `pipeRules`, `every`, `mapError`, `withMemoize`
+- [Financial transaction](./examples/financial-transaction.example.ts): `match`, `when`, `withRetry`, `withTimeout`, `withMemoize`
+- [Model deployment](./examples/model-deployment.example.ts): `pipeRules`, `inject`, `withMemoize`
+
+Decisions:
+
+- [Content moderation](./examples/content-moderation.example.ts): remove, review or allow; parallel classifiers with `combineAll`
+- [Insurance claim](./examples/insurance-claim.example.ts): deny, investigate or pay; a paperwork toolkit of rules inside a claims decision
+- [KYC onboarding](./examples/kyc-onboarding.example.ts): rejected, manual review or verified; checks mapped with `mapOutcome`
+- [Prescription dispensing](./examples/prescription-dispensing.example.ts): refuse, pharmacist review or dispense; rules with `withRetry`, `withTimeout` and `withLazyContext` inside a decision
 
 ### Sketch: financial transaction pipeline
 
@@ -680,7 +689,7 @@ This library provides consistent error handling across all validation operations
 
 ### Core Principles
 
-1. **No Uncaught Exceptions** - All errors are converted to `RuleResult` objects
+1. **No Uncaught Exceptions (in `safe` mode, the default)** - Errors are converted to `RuleResult` objects. `unsafe` mode lets them propagate
 2. **Type Safety** - Custom error types are preserved throughout operations
 3. **Flexible Control** - Choose between safety and performance with error handling modes
 
@@ -787,27 +796,6 @@ graph TD
 | `unsafe`         | Not specified   | Rule's native behavior    |
 | `unsafe`         | `safe`          | Rule runs in safe mode    |
 | `unsafe`         | `unsafe`        | Rule runs in unsafe mode  |
-
-#### Complete Error Flow
-
-```mermaid
-graph TD
-    A[Raw Error] --> B{Composition<br>Configuration?}
-    B -->|safe| C[Force Safe Handling]
-    B -->|unsafe| D{Individual Rule<br>Configuration?}
-    D -->|safe or not specified| C[Propagate Exception]
-    D -->|unsafe| E
-    C --> F[Apply errorTransform]
-    F --> G[Return Failed Result]
-    E --> H[Propagate Raw Exception]
-
-    style B stroke:#28cc9e,stroke-width:2px
-    style D stroke:#ff9f43
-    classDef green fill:#e6f7e6,stroke:#28cc9e
-    classDef yellow fill:#fff8e6,stroke:#ff9f43
-    class B,D green,yellow
-
-```
 
 #### Examples
 
@@ -916,13 +904,13 @@ While many libraries focus on schema validation or static rules, `ts-rules-compo
 
 Here’s how it compares to popular alternatives:
 
-| Library                                                                  | Type                    | Async | Context-Aware | Type Inference | Size (gzipped)          | Notes                                            |
-| ------------------------------------------------------------------------ | ----------------------- | ----- | ------------- | -------------- | ------------- | ------------------------------------------------ |
-| **`ts-rules-composer`**                                                  | Rule engine, functional | ✅     | ✅             | ✅              | \~2.3KB  | Built for composing complex, contextual rules    |
-| [`zod`](https://github.com/colinhacks/zod)                               | Schema validation       | ✅     | ❌             | ✅              | \~40KB        | Excellent for static object validation           |
-| [`io-ts`](https://github.com/gcanti/io-ts)                               | Runtime type validation | ✅     | ❌             | ✅              | \~5KB+       | Powerful but requires deep functional patterns   |
-| [`json-rules-engine`](https://github.com/CacheControl/json-rules-engine) | Declarative JSON rules  | ✅     | ❌             | ❌              | \~25KB        | Config-based rules, limited type safety          |
-| [`casl`](https://casl.js.org/)                                           | Authorization DSL       | ✅     | ✅             | ⚠️ Limited     | \~6KB         | Great for access control, not general validation |
+| Library                                                                  | Type                    | Async | Context-Aware | Type Inference | Notes                                            |
+| ------------------------------------------------------------------------ | ----------------------- | ----- | ------------- | -------------- | ------------------------------------------------ |
+| **`ts-rules-composer`**                                                  | Rule engine, functional | ✅     | ✅             | ✅              | Built for composing complex, contextual rules    |
+| [`zod`](https://github.com/colinhacks/zod)                               | Schema validation       | ✅     | ❌             | ✅              | Excellent for static object validation           |
+| [`io-ts`](https://github.com/gcanti/io-ts)                               | Runtime type validation | ✅     | ❌             | ✅              | Powerful but requires deep functional patterns   |
+| [`json-rules-engine`](https://github.com/CacheControl/json-rules-engine) | Declarative JSON rules  | ✅     | ❌             | ❌              | Config-based rules, limited type safety          |
+| [`casl`](https://casl.js.org/)                                           | Authorization DSL       | ✅     | ✅             | ⚠️ Limited     | Great for access control, not general validation |
 
 ---
 
