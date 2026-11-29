@@ -4,11 +4,11 @@ Back to the [README](./README.md).
 
 2.0 has three changes that can affect 1.x code:
 
-1. [Result field: `status` → `outcome`](#result-field-status--outcome): every reader of `.status` changes.
+1. [Result field renamed from status to outcome](#result-field-renamed-from-status-to-outcome): every reader of `.status` changes.
 2. [Diagrams and graph JSON](#diagrams-and-graph-json): `toGraph` JSON is `version: 2`; rule diagrams are unchanged.
 3. [Caught failures (outages) stay unknown](#caught-failures-outages-stay-unknown): a thrown error is no longer an ordinary `fail(...)`.
 
-## Result field: `status` → `outcome`
+## Result field renamed from status to outcome
 
 2.0 renames the result field `status` to `outcome`. The values (`"passed"`, `"failed"`) and the `error` field stay the same. No other export, signature or option was renamed.
 

@@ -4,5 +4,6 @@
   "out": "../genDocs",
   "entryPoints": ["../src/lib/index.ts"],
   "tsconfig": "./tsconfig.typedoc.json",
+  "projectDocuments": ["../MIGRATING.md"],
   "plugin": ["typedoc-plugin-mermaid", "typedoc-github-theme"]
 }
