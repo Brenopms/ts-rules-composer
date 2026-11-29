@@ -7,6 +7,7 @@ import {
   named,
   pass,
   pipeRules,
+  type Resolver,
   type Rule,
   withTimeout,
 } from "../index";
@@ -405,6 +406,22 @@ describe("toGraph on a toolkit match", () => {
         outcome: "approved",
       });
     });
+
+    it("keeps the raw node's case table from changing which case runs", async () => {
+      const employment = credit.match(
+        byEmployment,
+        { employed: "approved" },
+        "review",
+      );
+      const node = readNode(employment) as { cases: Record<string, unknown> };
+
+      expect(
+        Reflect.set(node.cases, "employed", () => credit.outcome("declined")),
+      ).toBe(false);
+      expect(await employment({ employment: "employed" })).toEqual({
+        outcome: "approved",
+      });
+    });
   });
 });
 
@@ -669,6 +686,248 @@ describe("toGraph on a toolkit mapOutcome", () => {
         outcome: "declined",
       });
     });
+  });
+});
+
+describe("toGraph on a toolkit combine", () => {
+  type Credit = "declined" | "review" | "approved";
+  const affordability: Decision<App, Credit> = named("affordability", () =>
+    credit.outcome("approved"),
+  );
+  const employment: Decision<App, Credit> = named("employment", () =>
+    credit.outcome("review"),
+  );
+
+  it("describes a sequential precedence combine with stopsAt", () => {
+    expect(toGraph(credit.combine([affordability, employment]))).toStrictEqual({
+      version: 2,
+      root: {
+        id: "root",
+        kind: "combine",
+        mode: "sequential",
+        resolver: "precedence",
+        stopsAt: "declined",
+        decisions: [
+          { id: "root.decisions.0", kind: "rule", label: "affordability" },
+          { id: "root.decisions.1", kind: "rule", label: "employment" },
+        ],
+      },
+      outcomes: ["declined", "review", "approved"],
+      onError: "review",
+    });
+  });
+
+  it("classifies an explicit strongestWins as precedence", () => {
+    const policy = credit.combine([affordability], {
+      resolver: credit.resolvers.strongestWins,
+    });
+
+    expect(toGraph(policy).root).toMatchObject({
+      resolver: "precedence",
+      stopsAt: "declined",
+    });
+  });
+
+  it("classifies runEveryCheck, with no stopsAt", () => {
+    const root = toGraph(
+      credit.combine([affordability], {
+        resolver: credit.resolvers.runEveryCheck,
+      }),
+    ).root;
+
+    expect(root).toMatchObject({ resolver: "runEveryCheck" });
+    expect(root).not.toHaveProperty("stopsAt");
+  });
+
+  it("classifies an equivalent hand-written resolver as custom", () => {
+    const { combine, isFinal } = credit.resolvers.strongestWins;
+    const root = toGraph(
+      credit.combine([affordability], { resolver: { combine, isFinal } }),
+    ).root;
+
+    expect(root).toMatchObject({ resolver: "custom" });
+    expect(root).not.toHaveProperty("stopsAt");
+  });
+
+  it("describes combineAll as parallel, with no stopsAt", () => {
+    const root = toGraph(credit.combineAll([affordability, employment])).root;
+
+    expect(root).toMatchObject({
+      kind: "combine",
+      mode: "parallel",
+      resolver: "precedence",
+    });
+    expect(root).not.toHaveProperty("stopsAt");
+  });
+
+  it("classifies combineAll resolvers by identity", () => {
+    const resolverOf = (resolver: Pick<Resolver<Credit>, "combine">) =>
+      toGraph(credit.combineAll([affordability], { resolver })).root;
+
+    expect(resolverOf(credit.resolvers.strongestWins)).toMatchObject({
+      resolver: "precedence",
+    });
+    expect(resolverOf(credit.resolvers.runEveryCheck)).toMatchObject({
+      resolver: "runEveryCheck",
+    });
+    expect(
+      resolverOf({ combine: credit.resolvers.strongestWins.combine }),
+    ).toMatchObject({ resolver: "custom" });
+  });
+
+  it("reads options.resolver once, for both the run and the graph", async () => {
+    const read = vi.fn(() => credit.resolvers.runEveryCheck);
+    const options = {
+      get resolver() {
+        return read();
+      },
+    };
+    const policy = credit.combine([affordability], options);
+
+    expect(toGraph(policy).root).toMatchObject({ resolver: "runEveryCheck" });
+    expect(await policy({ debtToIncome: 0 })).toEqual({ outcome: "approved" });
+    expect(read).toHaveBeenCalledOnce();
+  });
+
+  it("reads the override once, for both the run and the raw node", async () => {
+    const { override, read } = shiftingOverride();
+    const policy = credit.combine(
+      [
+        () => {
+          throw new Error("bureau down");
+        },
+      ],
+      override,
+    );
+
+    expect(await policy({ debtToIncome: 0 })).toEqual({ outcome: "declined" });
+    expect(readNode(policy)).toMatchObject({
+      decision: { onError: "review", localOnError: "declined" },
+    });
+    expect(toGraph(policy).onError).toBe("review");
+    expect(read).toHaveBeenCalledOnce();
+  });
+
+  it("labels unnamed children `decision #n`", () => {
+    const policy = credit.combine([
+      () => credit.outcome("review"),
+      () => credit.outcome("approved"),
+    ]);
+
+    expect(toGraph(policy).root).toMatchObject({
+      decisions: [{ label: "decision #1" }, { label: "decision #2" }],
+    });
+  });
+
+  it("lists a combine and a nested toolkit child in decisionIds", () => {
+    const policy = credit.combine([
+      credit.ifElse(above(50), "declined", "approved"),
+      employment,
+    ]);
+    const { graph, decisionIds } = buildGraph(policy);
+
+    expect(graph.root).toMatchObject({
+      decisions: [
+        { id: "root.decisions.0", kind: "branch" },
+        { id: "root.decisions.1", kind: "rule" },
+      ],
+    });
+    expect([...decisionIds]).toEqual(["root", "root.decisions.0"]);
+  });
+
+  it("keeps a raw Rule child of a binary combine as a rule tree", () => {
+    const paperwork = defineOutcomes(["failed", "passed"], {
+      onError: "failed",
+    });
+    const forms = pipeRules<App>([named("has form", () => pass())]);
+    const { graph, decisionIds } = buildGraph(paperwork.combine([forms]));
+
+    expect(graph.root).toMatchObject({
+      decisions: [
+        {
+          id: "root.decisions.0",
+          kind: "sequence",
+          steps: [{ kind: "rule", label: "has form" }],
+        },
+      ],
+    });
+    expect([...decisionIds]).toEqual(["root"]);
+  });
+
+  it("keeps a toolkit combine inside a rule pipeline a leaf", () => {
+    const passing = defineOutcomes(["passed"], { onError: "passed" });
+    const pipeline = pipeRules([
+      passing.combine([() => passing.outcome("passed")]),
+    ]);
+
+    expect(toGraph(pipeline).root).toMatchObject({
+      steps: [{ kind: "rule", label: "rule #1" }],
+    });
+  });
+
+  it("keeps declaration order when the second child of a combineAll finishes first", async () => {
+    const finished: string[] = [];
+    const slow: Decision<App, Credit> = named("slow", async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      finished.push("slow");
+      return credit.outcome("review");
+    });
+    const fast: Decision<App, Credit> = named("fast", async () => {
+      finished.push("fast");
+      return credit.outcome("approved");
+    });
+    const policy = credit.combineAll([slow, fast]);
+
+    await policy({ debtToIncome: 0 });
+
+    expect(finished).toEqual(["fast", "slow"]);
+    expect(toGraph(policy).root).toMatchObject({
+      decisions: [{ label: "slow" }, { label: "fast" }],
+    });
+  });
+
+  it("never runs the children", () => {
+    const child = vi.fn(() => credit.outcome("review"));
+    toGraph(credit.combine([child]));
+    toGraph(credit.combineAll([child]));
+
+    expect(child).not.toHaveBeenCalled();
+  });
+
+  describe("read-once capture", () => {
+    it("ignores children pushed or replaced after construction, in the graph and a run", async () => {
+      const declining = vi.fn(() => credit.outcome("declined"));
+      const children: Decision<App, Credit>[] = [employment];
+      const policy = credit.combine(
+        children as [Decision<App, Credit>, ...Decision<App, Credit>[]],
+      );
+      children.push(declining);
+      children[0] = declining;
+
+      expect(toGraph(policy).root).toMatchObject({
+        decisions: [{ label: "employment" }],
+      });
+      expect(
+        (toGraph(policy).root as { decisions: unknown[] }).decisions,
+      ).toHaveLength(1);
+      expect(await policy({ debtToIncome: 0 })).toEqual({ outcome: "review" });
+      expect(declining).not.toHaveBeenCalled();
+    });
+
+    it.each(["combine", "combineAll"] as const)(
+      "keeps the raw node's %s children from changing which child runs",
+      async (builder) => {
+        const declining = vi.fn(() => credit.outcome("declined"));
+        const policy = credit[builder]([employment]);
+        const node = readNode(policy) as { decisions: readonly unknown[] };
+
+        expect(Reflect.set(node.decisions, 0, declining)).toBe(false);
+        expect(await policy({ debtToIncome: 0 })).toEqual({
+          outcome: "review",
+        });
+        expect(declining).not.toHaveBeenCalled();
+      },
+    );
   });
 });
 

@@ -318,6 +318,221 @@ describe("toMermaid on a toolkit mapOutcome", () => {
   });
 });
 
+describe("toMermaid on a toolkit combine", () => {
+  const affordability: Decision<App, CreditOutcome> = named(
+    "affordability",
+    () => credit.outcome("approved"),
+  );
+  const employment: Decision<App, CreditOutcome> = named("employment", () =>
+    credit.outcome("review"),
+  );
+  const wide = { maxLabelLength: 200 };
+  const titleOf = (text: string) =>
+    text.split("\n").find((line) => line.includes("subgraph root_sg"));
+
+  it("draws a fork, numbered edges in order, a merge and the outcome-set terminal", () => {
+    expect(toMermaid(credit.combine([affordability, employment]), wide)).toBe(
+      [
+        "flowchart TD",
+        "  input([input])",
+        '  subgraph root_sg["combine: strongest wins, in order, stops at declined"]',
+        '  root_in(("fork"))',
+        '  root_decisions_0["affordability"]',
+        '  root_decisions_1["employment"]',
+        '  root_out(("merge"))',
+        "  end",
+        '  outcome(["declined / review / approved"])',
+        "  input --> root_in",
+        '  root_in -->|"1"| root_decisions_0',
+        "  root_decisions_0 --> root_out",
+        '  root_in -->|"2"| root_decisions_1',
+        "  root_decisions_1 --> root_out",
+        "  root_out --> outcome",
+      ].join("\n"),
+    );
+  });
+
+  it("draws combineAll edges unnumbered", () => {
+    const text = toMermaid(credit.combineAll([affordability, employment]));
+
+    expect(text).toContain("  root_in --> root_decisions_0");
+    expect(text).toContain("  root_in --> root_decisions_1");
+  });
+
+  it("titles every resolver and mode in full", () => {
+    const { strongestWins, runEveryCheck } = credit.resolvers;
+    const custom = { combine: strongestWins.combine, isFinal: () => false };
+    const children: [Decision<App, CreditOutcome>] = [affordability];
+    const title = (decision: Decision<App, CreditOutcome>) =>
+      titleOf(toMermaid(decision, wide));
+
+    expect(
+      [
+        credit.combine(children),
+        credit.combine(children, { resolver: strongestWins }),
+        credit.combine(children, { resolver: runEveryCheck }),
+        credit.combine(children, { resolver: custom }),
+        credit.combineAll(children),
+        credit.combineAll(children, { resolver: runEveryCheck }),
+        credit.combineAll(children, { resolver: custom }),
+      ].map(title),
+    ).toEqual(
+      [
+        "combine: strongest wins, in order, stops at declined",
+        "combine: strongest wins, in order, stops at declined",
+        "combine: strongest wins, runs every check, in order",
+        "combine: custom resolver, in order",
+        "combine: strongest wins, parallel",
+        "combine: strongest wins, runs every check, parallel",
+        "combine: custom resolver, parallel",
+      ].map((text) => `  subgraph root_sg["${text}"]`),
+    );
+  });
+
+  it("cuts a long title at the default maxLabelLength", () => {
+    expect(titleOf(toMermaid(credit.combine([affordability])))).toBe(
+      '  subgraph root_sg["combine: strongest wins, in order, stop#8230;"]',
+    );
+  });
+
+  it("escapes a hostile stopsAt", () => {
+    const hostile = defineOutcomes(['x"]) --> evil', "ok"], { onError: "ok" });
+    const text = toMermaid(
+      hostile.combine([() => hostile.outcome("ok")]),
+      wide,
+    );
+
+    expect(titleOf(text)).toBe(
+      '  subgraph root_sg["combine: strongest wins, in order, stops at x#34;#93;#41; --#62; evil"]',
+    );
+  });
+
+  it("draws a combine inside a branch", () => {
+    const policy = credit.ifElse(
+      above(50),
+      "declined",
+      credit.combineAll([affordability, employment]),
+    );
+
+    expect(toMermaid(policy)).toBe(
+      [
+        "flowchart TD",
+        "  input([input])",
+        '  root{"debt to income above 50#37;"}',
+        '  root_ifTrue(["declined"])',
+        '  subgraph root_ifFalse_sg["combine: strongest wins, parallel"]',
+        '  root_ifFalse_in(("fork"))',
+        '  root_ifFalse_decisions_0["affordability"]',
+        '  root_ifFalse_decisions_1["employment"]',
+        '  root_ifFalse_out(("merge"))',
+        "  end",
+        '  outcome(["declined / review / approved"])',
+        "  input --> root",
+        '  root -->|"yes"| root_ifTrue',
+        '  root -->|"no"| root_ifFalse_in',
+        "  root_ifFalse_in --> root_ifFalse_decisions_0",
+        "  root_ifFalse_decisions_0 --> root_ifFalse_out",
+        "  root_ifFalse_in --> root_ifFalse_decisions_1",
+        "  root_ifFalse_decisions_1 --> root_ifFalse_out",
+        "  root_ifFalse_out --> outcome",
+      ].join("\n"),
+    );
+  });
+
+  it("joins a branch's outcome stadiums at the merge, so they don't end", () => {
+    const policy = credit.combineAll([
+      credit.ifElse(above(50), "declined", "approved"),
+      employment,
+    ]);
+
+    expect(toMermaid(policy)).toBe(
+      [
+        "flowchart TD",
+        "  input([input])",
+        '  subgraph root_sg["combine: strongest wins, parallel"]',
+        '  root_in(("fork"))',
+        '  root_decisions_0{"debt to income above 50#37;"}',
+        '  root_decisions_0_ifTrue(["declined"])',
+        '  root_decisions_0_ifFalse(["approved"])',
+        '  root_decisions_1["employment"]',
+        '  root_out(("merge"))',
+        "  end",
+        '  outcome(["declined / review / approved"])',
+        "  input --> root_in",
+        "  root_in --> root_decisions_0",
+        '  root_decisions_0 -->|"yes"| root_decisions_0_ifTrue',
+        '  root_decisions_0 -->|"no"| root_decisions_0_ifFalse',
+        "  root_decisions_0_ifTrue --> root_out",
+        "  root_decisions_0_ifFalse --> root_out",
+        "  root_in --> root_decisions_1",
+        "  root_decisions_1 --> root_out",
+        "  root_out --> outcome",
+      ].join("\n"),
+    );
+  });
+
+  describe("in a binary toolkit", () => {
+    const paperwork = defineOutcomes(["failed", "passed"], {
+      onError: "failed",
+    });
+    const hasForm: Rule<App> = named("has form", () => pass());
+    const signed: Decision<App, "failed" | "passed"> = named("signed", () =>
+      paperwork.outcome("passed"),
+    );
+
+    it("maps a raw Rule child to passed and failed ends, both joined at the merge", () => {
+      expect(
+        toMermaid(paperwork.combineAll([pipeRules([hasForm]), signed])),
+      ).toBe(
+        [
+          "flowchart TD",
+          "  input([input])",
+          '  subgraph root_sg["combine: strongest wins, parallel"]',
+          '  root_in(("fork"))',
+          '  root_decisions_0_steps_0["has form"]',
+          '  root_decisions_0_passed(["passed"])',
+          '  root_decisions_0_failed(["failed"])',
+          '  root_decisions_1["signed"]',
+          '  root_out(("merge"))',
+          "  end",
+          '  outcome(["failed / passed"])',
+          "  input --> root_in",
+          "  root_in --> root_decisions_0_steps_0",
+          '  root_decisions_0_steps_0 -->|"pass"| root_decisions_0_passed',
+          '  root_decisions_0_steps_0 -.->|"fail"| root_decisions_0_failed',
+          "  root_decisions_0_passed --> root_out",
+          "  root_decisions_0_failed --> root_out",
+          "  root_in --> root_decisions_1",
+          "  root_decisions_1 --> root_out",
+          "  root_out --> outcome",
+        ].join("\n"),
+      );
+    });
+
+    it("draws a combine under another toolkit's mapOutcome as one box titled like the combine", () => {
+      const paperworkCheck = paperwork.combine([pipeRules([hasForm]), signed]);
+
+      expect(
+        toMermaid(
+          credit.mapOutcome(paperworkCheck, { failed: "declined" }),
+          wide,
+        ),
+      ).toBe(
+        [
+          "flowchart TD",
+          "  input([input])",
+          '  root_rule["combine: strongest wins, in order, stops at failed"]',
+          '  root_passed(["approved"])',
+          '  root_failed(["declined"])',
+          "  input --> root_rule",
+          '  root_rule -->|"pass"| root_passed',
+          '  root_rule -.->|"fail"| root_failed',
+        ].join("\n"),
+      );
+    });
+  });
+});
+
 describe("toMermaid on a decision", () => {
   it("draws outcome leaves as stadiums that end their path", () => {
     expect(toMermaid(affordability)).toBe(

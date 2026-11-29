@@ -1074,6 +1074,14 @@ export declare const defineOutcomes: <const T extends readonly [string, ...strin
 type Fn = (...args: never[]) => unknown;
 /** Behavior a decorator adds around a rule without changing what it checks. */
 type DecoratorName = "timeout" | "retry" | "memoize" | "debug" | "tap" | "mapError" | "lazyContext";
+/** \`combine\` runs its children in order; \`combineAll\` starts them all at once. */
+type CombineMode = "sequential" | "parallel";
+/**
+ * How a \`combine\` merges: no resolver or the toolkit's \`strongestWins\` is
+ * \`precedence\`, its \`runEveryCheck\` is \`runEveryCheck\`, anything else is
+ * \`custom\`.
+ */
+type ResolverClass = "precedence" | "runEveryCheck" | "custom";
 /** Public, JSON-serializable graph. Built by \`toGraph\`. */
 type GraphNode = {
   id: string;
@@ -1103,6 +1111,15 @@ type GraphNode = {
   passed: string;
   /** The outcome an unmarked \`failed\` gives. */
   failed: string;
+} | {
+  id: string;
+  kind: "combine";
+  mode: CombineMode;
+  resolver: ResolverClass;
+  /** Sequential precedence only: the outcome that stops the run. */
+  stopsAt?: string;
+  /** In declaration order, which is also the merge order. */
+  decisions: GraphNode[];
 } | {
   id: string;
   kind: "switch";
@@ -2360,6 +2377,14 @@ export declare const defineOutcomes: <const T extends readonly [string, ...strin
 type Fn = (...args: never[]) => unknown;
 /** Behavior a decorator adds around a rule without changing what it checks. */
 type DecoratorName = "timeout" | "retry" | "memoize" | "debug" | "tap" | "mapError" | "lazyContext";
+/** \`combine\` runs its children in order; \`combineAll\` starts them all at once. */
+type CombineMode = "sequential" | "parallel";
+/**
+ * How a \`combine\` merges: no resolver or the toolkit's \`strongestWins\` is
+ * \`precedence\`, its \`runEveryCheck\` is \`runEveryCheck\`, anything else is
+ * \`custom\`.
+ */
+type ResolverClass = "precedence" | "runEveryCheck" | "custom";
 /** Public, JSON-serializable graph. Built by \`toGraph\`. */
 type GraphNode = {
   id: string;
@@ -2389,6 +2414,15 @@ type GraphNode = {
   passed: string;
   /** The outcome an unmarked \`failed\` gives. */
   failed: string;
+} | {
+  id: string;
+  kind: "combine";
+  mode: CombineMode;
+  resolver: ResolverClass;
+  /** Sequential precedence only: the outcome that stops the run. */
+  stopsAt?: string;
+  /** In declaration order, which is also the merge order. */
+  decisions: GraphNode[];
 } | {
   id: string;
   kind: "switch";

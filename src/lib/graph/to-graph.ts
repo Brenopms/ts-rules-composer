@@ -85,6 +85,18 @@ const createBuilder = () => {
       }
       case "outcome":
         return { id, kind: "outcome", outcome: raw.outcome };
+      case "combine":
+        decisionIds.add(id);
+        return {
+          id,
+          kind: "combine",
+          mode: raw.mode,
+          resolver: raw.resolver,
+          ...(raw.stopsAt === undefined ? {} : { stopsAt: raw.stopsAt }),
+          decisions: raw.decisions.map((child, index) =>
+            build(child, `${id}.decisions.${index}`, sidePlace("decision")),
+          ),
+        };
       case "mapOutcome":
         decisionIds.add(id);
         return {
