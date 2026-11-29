@@ -91,6 +91,31 @@ describe.each<Entry>(["esm", "cjs"])(
       expect(text).toContain("flowchart TD");
       expect(text).toContain('root_steps_0["a"]');
     });
+
+    it("renders a decision with outcomes as end nodes", () => {
+      const loadMain =
+        entry === "esm"
+          ? `await import("${PACKAGE_NAME}")`
+          : `require("${PACKAGE_NAME}")`;
+      const text = run<string>(
+        `const main = ${loadMain};
+         const credit = main.defineOutcomes(["declined", "approved"], { onError: "declined" });
+         const tooMuchDebt = main.named("too much debt", (n) => n > 50);
+         return m.toMermaid(credit.ifElse(tooMuchDebt, "declined", "approved"));`,
+      );
+      expect(text).toBe(
+        [
+          "flowchart TD",
+          "  input([input])",
+          '  root{"too much debt"}',
+          '  root_ifTrue(["declined"])',
+          '  root_ifFalse(["approved"])',
+          "  input --> root",
+          '  root -->|"yes"| root_ifTrue',
+          '  root -->|"no"| root_ifFalse',
+        ].join("\n"),
+      );
+    });
   },
 );
 
