@@ -22,6 +22,16 @@ export type DecoratorName =
   | "mapError"
   | "lazyContext";
 
+/** `combine` runs its children in order; `combineAll` starts them all at once. */
+export type CombineMode = "sequential" | "parallel";
+
+/**
+ * How a `combine` merges: no resolver or the toolkit's `strongestWins` is
+ * `precedence`, its `runEveryCheck` is `runEveryCheck`, anything else is
+ * `custom`.
+ */
+export type ResolverClass = "precedence" | "runEveryCheck" | "custom";
+
 /**
  * Internal mark on a node built by a decision toolkit: its declared outcomes
  * (declaration order), the toolkit's `onError`, and the combinator's own
@@ -77,6 +87,18 @@ export type RawNode =
       rule: Fn;
       passed: string;
       failed: string;
+      decision: DecisionMarker;
+    }
+  | {
+      /** A toolkit's `combine` (sequential) or `combineAll` (parallel). */
+      kind: "combine";
+      mode: CombineMode;
+      /** Classified from the resolver reference as supplied, never its checked wrapper. */
+      resolver: ResolverClass;
+      /** Sequential precedence only: the outcome that stops the run. */
+      stopsAt?: string;
+      /** The checked copy of the children the run also uses. */
+      decisions: readonly Fn[];
       decision: DecisionMarker;
     }
   | {
@@ -154,6 +176,16 @@ export type GraphNode =
       passed: string;
       /** The outcome an unmarked `failed` gives. */
       failed: string;
+    }
+  | {
+      id: string;
+      kind: "combine";
+      mode: CombineMode;
+      resolver: ResolverClass;
+      /** Sequential precedence only: the outcome that stops the run. */
+      stopsAt?: string;
+      /** In declaration order, which is also the merge order. */
+      decisions: GraphNode[];
     }
   | {
       id: string;
