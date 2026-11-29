@@ -197,11 +197,19 @@ flowchart TD
 <hr>
 <p>Each rule is a <strong>unit of validation</strong> that plugs into powerful composition pipelines. You write simple rules and then combine them into expressive, testable flows using composable logic.</p>
 <h2 id="usage-examples" class="tsd-anchor-link">Usage Examples<a href="#usage-examples" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
-<p>Complete, type-checked examples (they are compiled by <code>npm run typecheck</code>):</p>
+<p>Complete, type-checked examples (they are compiled by <code>npm run typecheck</code>).</p>
+<p>Rules:</p>
 <ul>
-<li><a href="media/user-registration.example.ts">User Registration</a></li>
-<li><a href="media/financial-transaction.example.ts">Financial Transaction Validation</a></li>
-<li><a href="media/model-deployment.example.ts">Model Deployment Validator</a></li>
+<li><a href="media/user-registration.example.ts">User registration</a>: <code>pipeRules</code>, <code>every</code>, <code>mapError</code>, <code>withMemoize</code></li>
+<li><a href="media/financial-transaction.example.ts">Financial transaction</a>: <code>match</code>, <code>when</code>, <code>withRetry</code>, <code>withTimeout</code>, <code>withMemoize</code></li>
+<li><a href="media/model-deployment.example.ts">Model deployment</a>: <code>pipeRules</code>, <code>inject</code>, <code>withMemoize</code></li>
+</ul>
+<p>Decisions:</p>
+<ul>
+<li><a href="media/content-moderation.example.ts">Content moderation</a>: remove, review or allow; parallel classifiers with <code>combineAll</code></li>
+<li><a href="media/insurance-claim.example.ts">Insurance claim</a>: deny, investigate or pay; a paperwork toolkit of rules inside a claims decision</li>
+<li><a href="media/kyc-onboarding.example.ts">KYC onboarding</a>: rejected, manual review or verified; checks mapped with <code>mapOutcome</code></li>
+<li><a href="media/prescription-dispensing.example.ts">Prescription dispensing</a>: refuse, pharmacist review or dispense; rules with <code>withRetry</code>, <code>withTimeout</code> and <code>withLazyContext</code> inside a decision</li>
 </ul>
 <h3 id="sketch-financial-transaction-pipeline" class="tsd-anchor-link">Sketch: financial transaction pipeline<a href="#sketch-financial-transaction-pipeline" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <p>A sketch of how the combinators compose. Helper rules and services (<code>fraudService</code>, <code>validateCardNumber</code>, <code>bankAuthCheck</code> and so on) are assumed; see the linked file above for the runnable version.</p>
@@ -684,7 +692,7 @@ flowchart TD
 <p>This library provides consistent error handling across all validation operations through a standardized system:</p>
 <h3 id="core-principles" class="tsd-anchor-link">Core Principles<a href="#core-principles" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ol>
-<li><strong>No Uncaught Exceptions</strong> - All errors are converted to <code>RuleResult</code> objects</li>
+<li><strong>No Uncaught Exceptions (in <code>safe</code> mode, the default)</strong> - Errors are converted to <code>RuleResult</code> objects. <code>unsafe</code> mode lets them propagate</li>
 <li><strong>Type Safety</strong> - Custom error types are preserved throughout operations</li>
 <li><strong>Flexible Control</strong> - Choose between safety and performance with error handling modes</li>
 </ol>
@@ -830,52 +838,6 @@ graph TD
 </tr>
 </tbody>
 </table>
-<h4 id="complete-error-flow" class="tsd-anchor-link">Complete Error Flow<a href="#complete-error-flow" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h4>
-<div class="mermaid-block"><div class="mermaid dark">%%{init:{"theme":"dark"}}%%
-graph TD
-    A[Raw Error] --&gt; B{Composition&lt;br&gt;Configuration?}
-    B --&gt;|safe| C[Force Safe Handling]
-    B --&gt;|unsafe| D{Individual Rule&lt;br&gt;Configuration?}
-    D --&gt;|safe or not specified| C[Propagate Exception]
-    D --&gt;|unsafe| E
-    C --&gt; F[Apply errorTransform]
-    F --&gt; G[Return Failed Result]
-    E --&gt; H[Propagate Raw Exception]
-<pre><code>style B stroke:#28cc9e,stroke-width:2px
-style D stroke:#ff9f43
-classDef green fill:#e6f7e6,stroke:#28cc9e
-classDef yellow fill:#fff8e6,stroke:#ff9f43
-class B,D green,yellow&lt;/div&gt;&lt;div class=&quot;mermaid light&quot;&gt;%%{init:{&quot;theme&quot;:&quot;default&quot;}}%%
-</code></pre>
-<p>graph TD
-A[Raw Error] --&gt; B{Composition&lt;br&gt;Configuration?}
-B --&gt;|safe| C[Force Safe Handling]
-B --&gt;|unsafe| D{Individual Rule&lt;br&gt;Configuration?}
-D --&gt;|safe or not specified| C[Propagate Exception]
-D --&gt;|unsafe| E
-C --&gt; F[Apply errorTransform]
-F --&gt; G[Return Failed Result]
-E --&gt; H[Propagate Raw Exception]</p>
-<pre><code>style B stroke:#28cc9e,stroke-width:2px
-style D stroke:#ff9f43
-classDef green fill:#e6f7e6,stroke:#28cc9e
-classDef yellow fill:#fff8e6,stroke:#ff9f43
-class B,D green,yellow&lt;/div&gt;&lt;pre&gt;&lt;code class=&quot;language-mermaid&quot;&gt;graph TD
-A[Raw Error] --&amp;gt; B{Composition&amp;lt;br&amp;gt;Configuration?}
-B --&amp;gt;|safe| C[Force Safe Handling]
-B --&amp;gt;|unsafe| D{Individual Rule&amp;lt;br&amp;gt;Configuration?}
-D --&amp;gt;|safe or not specified| C[Propagate Exception]
-D --&amp;gt;|unsafe| E
-C --&amp;gt; F[Apply errorTransform]
-F --&amp;gt; G[Return Failed Result]
-E --&amp;gt; H[Propagate Raw Exception]
-
-style B stroke:#28cc9e,stroke-width:2px
-style D stroke:#ff9f43
-classDef green fill:#e6f7e6,stroke:#28cc9e
-classDef yellow fill:#fff8e6,stroke:#ff9f43
-class B,D green,yellow&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;
-</code></pre>
 <h4 id="examples" class="tsd-anchor-link">Examples<a href="#examples" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h4>
 <p><strong>1. Composition Forces Safe Mode</strong> (Overrides all rules)</p>
 <pre><code class="typescript"><span class="hl-3">// All rules will use safe mode regardless of their own config</span><br/><span class="hl-6">const</span><span class="hl-1"> </span><span class="hl-9">pipeline</span><span class="hl-1"> = </span><span class="hl-0">pipeRules</span><span class="hl-1">([</span><br/><span class="hl-1">  </span><span class="hl-5">unsafeRule</span><span class="hl-1">,                </span><span class="hl-3">// Will be forced to safe mode</span><br/><span class="hl-1">  </span><span class="hl-0">getNormalizedRule</span><span class="hl-1">(</span><span class="hl-5">rule</span><span class="hl-1">, {  </span><span class="hl-3">// Configuration ignored</span><br/><span class="hl-1">    </span><span class="hl-5">errorHandlingMode:</span><span class="hl-1"> </span><span class="hl-2">&#39;unsafe&#39;</span><span class="hl-1"> </span><br/><span class="hl-1">  })</span><br/><span class="hl-1">], {</span><br/><span class="hl-1">  </span><span class="hl-5">errorHandlingMode:</span><span class="hl-1"> </span><span class="hl-2">&#39;safe&#39;</span><span class="hl-1">  </span><span class="hl-3">// ← Takes precedence</span><br/><span class="hl-1">})</span>
@@ -981,7 +943,6 @@ unchanged.</p>
 <th>Async</th>
 <th>Context-Aware</th>
 <th>Type Inference</th>
-<th>Size (gzipped)</th>
 <th>Notes</th>
 </tr>
 </thead>
@@ -992,7 +953,6 @@ unchanged.</p>
 <td>✅</td>
 <td>✅</td>
 <td>✅</td>
-<td>~2.3KB</td>
 <td>Built for composing complex, contextual rules</td>
 </tr>
 <tr>
@@ -1001,7 +961,6 @@ unchanged.</p>
 <td>✅</td>
 <td>❌</td>
 <td>✅</td>
-<td>~40KB</td>
 <td>Excellent for static object validation</td>
 </tr>
 <tr>
@@ -1010,7 +969,6 @@ unchanged.</p>
 <td>✅</td>
 <td>❌</td>
 <td>✅</td>
-<td>~5KB+</td>
 <td>Powerful but requires deep functional patterns</td>
 </tr>
 <tr>
@@ -1019,7 +977,6 @@ unchanged.</p>
 <td>✅</td>
 <td>❌</td>
 <td>❌</td>
-<td>~25KB</td>
 <td>Config-based rules, limited type safety</td>
 </tr>
 <tr>
@@ -1028,7 +985,6 @@ unchanged.</p>
 <td>✅</td>
 <td>✅</td>
 <td>⚠️ Limited</td>
-<td>~6KB</td>
 <td>Great for access control, not general validation</td>
 </tr>
 </tbody>
@@ -1490,7 +1446,6 @@ was thrown or caught, the final failure keeps its <code>caughtCause</code>.</p>
 <ul>
 <li><a href="#hierarchy-of-control"><span>Hierarchy of <wbr/>Control</span></a></li>
 <li><a href="#behavior-matrix"><span>Behavior <wbr/>Matrix</span></a></li>
-<li><a href="#complete-error-flow"><span>Complete <wbr/>Error <wbr/>Flow</span></a></li>
 <li><a href="#examples"><span>Examples</span></a></li></ul></li></ul></li>
 <li><a href="#guardrails-and-policy-checks"><span>Guardrails and policy checks</span></a></li>
 <li><a href="#context-cloning-options"><span>Context <wbr/>Cloning <wbr/>Options</span></a></li>
