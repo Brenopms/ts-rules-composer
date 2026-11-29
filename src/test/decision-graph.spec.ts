@@ -254,6 +254,7 @@ describe("credit policy decision graph", () => {
     const result = await creditPolicy({ ...applicant, age: 16 });
 
     expect(result).toEqual({ outcome: "declined" });
+    expect(sanctionsService.isListed).not.toHaveBeenCalled();
     expect(creditBureau.score).not.toHaveBeenCalled();
     expect(fraudService.riskScore).not.toHaveBeenCalled();
   });
