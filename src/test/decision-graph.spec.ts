@@ -1,163 +1,22 @@
+import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  type Decision,
-  defineOutcomes,
-  fail,
-  named,
-  type OutcomeOf,
-  pass,
-  pipeRules,
-  type Rule,
-} from "../lib";
 import { toMermaid } from "../lib/mermaid";
+import {
+  applicant,
+  creditBureau,
+  creditPolicy,
+  fraudService,
+  sanctionsService,
+} from "./helpers/credit-policy";
 
-// Types
-type CreditApplication = {
-  applicantId: string;
-  country: string;
-  age: number;
-  requestedAmount: number;
-  monthlyIncome: number;
-  monthlyDebt: number;
-  employment: "employed" | "self_employed" | "unemployed";
-  accountAgeDays: number;
-};
-
-// Mock services (each call costs money)
-const sanctionsService = {
-  isListed: vi.fn<(applicantId: string) => Promise<boolean>>(),
-};
-const creditBureau = {
-  score: vi.fn<(applicantId: string) => Promise<number>>(),
-};
-const fraudService = {
-  riskScore: vi.fn<(app: CreditApplication) => Promise<number>>(),
-};
-
-// Policy (from docs/ideas/credit-approval.example.ts, updated to today's API)
-// Order is precedence: an earlier outcome outranks every later one.
-const credit = defineOutcomes(["declined", "review", "approved"], {
-  onError: "review",
-});
-type CreditOutcome = OutcomeOf<typeof credit>;
-
-const SUPPORTED_COUNTRIES = ["US", "GB", "DE"];
-
-const isAdult: Rule<CreditApplication> = named(
-  "applicant is an adult",
-  (app) => (app.age >= 18 ? pass() : fail("Applicant must be an adult")),
-);
-
-const isSupportedCountry: Rule<CreditApplication> = named(
-  "country is supported",
-  (app) =>
-    SUPPORTED_COUNTRIES.includes(app.country)
-      ? pass()
-      : fail(`Unsupported country: ${app.country}`),
-);
-
-const isNotSanctioned: Rule<CreditApplication> = named(
-  "applicant is not sanctioned",
-  async (app) =>
-    (await sanctionsService.isListed(app.applicantId))
-      ? fail("Applicant is on a sanctions list")
-      : pass(),
-);
-
-// Only local checks go in the pipe: an exception there fails the pipe, and
-// a failed eligibility check declines.
-const eligibility = credit.mapOutcome(
-  pipeRules([isAdult, isSupportedCountry]),
-  { failed: "declined" },
-);
-
-// Its own mapOutcome, so a sanctions-service outage becomes "review".
-const sanctions = credit.mapOutcome(isNotSanctioned, { failed: "declined" });
-
-const debtToIncome = (app: CreditApplication) =>
-  app.monthlyDebt / app.monthlyIncome;
-
-const debtToIncomeAbove = (percent: number) =>
-  named(
-    `debt to income above ${percent}%`,
-    (app: CreditApplication) => debtToIncome(app) > percent / 100,
-  );
-
-const affordability = credit.ifElse(
-  debtToIncomeAbove(50),
-  "declined",
-  credit.ifElse(debtToIncomeAbove(35), "review", "approved"),
-);
-
-const employment = credit.match(
-  named("employment", (app: CreditApplication) => app.employment),
-  { employed: "approved", self_employed: "review", unemployed: "declined" },
-  "review",
-);
-
-const bureauScore: Decision<CreditApplication, CreditOutcome> = named(
-  "credit bureau score",
-  async (app) => {
-    const score = await creditBureau.score(app.applicantId);
-    if (score >= 700) {
-      return credit.outcome("approved");
-    }
-    if (score >= 600) {
-      return credit.outcome("review");
-    }
-    return credit.outcome("declined");
-  },
-);
-
-const fraudRisk: Decision<CreditApplication, CreditOutcome> = named(
-  "fraud risk",
-  async (app) => {
-    const risk = await fraudService.riskScore(app);
-    if (risk > 0.7) {
-      return credit.outcome("declined");
-    }
-    if (risk > 0.3) {
-      return credit.outcome("review");
-    }
-    return credit.outcome("approved");
-  },
-);
-
-// New accounts asking for a lot always get a human look.
-const newAccountLargeLoan = credit.ifElse(
-  named(
-    "new account asking over 20k",
-    (app: CreditApplication) =>
-      app.accountAgeDays < 90 && app.requestedAmount > 20_000,
-  ),
-  "review",
-  "approved",
-);
-
-// Independent paid checks run in parallel.
-const externalChecks = credit.combineAll([bureauScore, fraudRisk]);
-
-// Sequential: the strongest outcome wins and the run stops at "declined", so
-// an ineligible applicant never reaches the paid checks.
-const creditPolicy = credit.combine([
-  eligibility,
-  sanctions,
-  affordability,
-  employment,
-  newAccountLargeLoan,
-  externalChecks,
-]);
-
-const applicant: CreditApplication = {
-  applicantId: "app-001",
-  country: "US",
-  age: 34,
-  requestedAmount: 5_000,
-  monthlyIncome: 6_000,
-  monthlyDebt: 1_200,
-  employment: "employed",
-  accountAgeDays: 800,
-};
+/** The Mermaid blocks in the README, without their fences. */
+const readmeDiagrams = () =>
+  [
+    ...readFileSync(
+      new URL("../../README.md", import.meta.url),
+      "utf8",
+    ).matchAll(/```mermaid\n([\s\S]*?)\n```/g),
+  ].map((match) => match[1]);
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -247,6 +106,13 @@ describe("credit policy decision graph", () => {
         "  root_decisions_5_out --> root_out",
         "  root_out --> outcome",
       ].join("\n"),
+    );
+  });
+
+  it("is the diagram the README shows", () => {
+    // The README copies this snapshot; the two must not drift apart.
+    expect(readmeDiagrams()).toContain(
+      toMermaid(creditPolicy, { maxLabelLength: 60 }),
     );
   });
 
