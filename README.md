@@ -21,6 +21,7 @@ Because a pipeline is plain data, you can also [draw it](#diagrams): `toMermaid`
 - [Features](#features)
 - [Core concepts](#core-concepts)
 - [Usage examples](#usage-examples)
+- [Decisions](#decisions)
 - [Diagrams](#diagrams)
 - [Error handling](#error-handling-standardization)
 - [Guardrails and policy checks](#guardrails-and-policy-checks)
@@ -118,6 +119,7 @@ Diagrams show the names the engine can find, which is why the `match` accessor a
 ## Features
 
 - **Composable**: build pipelines from combinators such as `when`, `unless`, `match`, `every` and `mapError`
+- **Decisions**: pick one of several outcomes (approve, review, decline) with `defineOutcomes`, merged by precedence
 - **Self-documenting**: `toMermaid` turns any pipeline into a flowchart that always matches the code, without running it
 - **Zero dependencies**: small and tree-shakeable (`sideEffects: false`)
 - **TypeScript first**: inference for inputs, contexts and errors
@@ -293,9 +295,301 @@ const validateTransaction = pipeRules([
 const result = await validateTransaction(paymentRequest);
 ```
 
+## Decisions
+
+A rule answers yes or no: `passed` or `failed`. A **decision** picks one outcome from a set you declare, such as `declined`, `review` or `approved`. It is still a plain function, `(input, context?) => { outcome }`, sync or async.
+
+### Declare the outcomes
+
+```ts
+import { defineOutcomes, type OutcomeOf } from "ts-rules-composer";
+
+const credit = defineOutcomes(["declined", "review", "approved"], {
+  onError: "review",
+});
+type CreditOutcome = OutcomeOf<typeof credit>; // "declined" | "review" | "approved"
+```
+
+**Declaration order is precedence:** an earlier outcome outranks every later one. `onError` is the outcome any failure while deciding resolves to (see [When something goes wrong](#when-something-goes-wrong)). `defineOutcomes` returns a frozen toolkit bound to this set:
+
+| Member | What it does |
+|---|---|
+| `outcome(label)` | Builds a typed result for a decision you write yourself, like `pass()` / `fail()` for rules. |
+| `ifElse(predicate, whenTrue, whenFalse)` | Picks a branch from a yes/no question. |
+| `match(accessor, cases, defaultCase)` | Picks a branch by key. The default is required. |
+| `combine(decisions, { resolver? })` | Runs decisions one at a time, in order, and merges their outcomes. Stops early (see [Precedence](#precedence-and-early-stop)). |
+| `combineAll(decisions, { resolver? })` | Runs every decision at once and merges their outcomes. |
+| `mapOutcome(rule, { failed, passed? })` | Turns a rule into a decision of this toolkit. |
+| `resolvers` | `strongestWins` (the default) and `runEveryCheck`, for the `resolver` option. |
+| `outcomes`, `onError` | The declared set, in order, and its `onError`. |
+
+A branch or case is either a declared outcome as a bare string (`"review"`), which ends the path there, or another decision. Labels are typo-checked against `CreditOutcome`. Each builder checks its arguments when you call it and throws a `TypeError` for bad configuration, never later while running.
+
+### Build a policy
+
+A credit policy built from rules, branches and two paid services (`sanctionsService`, `creditBureau` and `fraudService` are assumed; the policy is tested as written in `src/test/helpers/credit-policy.ts`):
+
+```ts
+const SUPPORTED_COUNTRIES = ["US", "GB", "DE"];
+
+const isAdult: Rule<CreditApplication> = named(
+  "applicant is an adult",
+  (app) => (app.age >= 18 ? pass() : fail("Applicant must be an adult")),
+);
+
+const isSupportedCountry: Rule<CreditApplication> = named(
+  "country is supported",
+  (app) =>
+    SUPPORTED_COUNTRIES.includes(app.country)
+      ? pass()
+      : fail(`Unsupported country: ${app.country}`),
+);
+
+const isNotSanctioned: Rule<CreditApplication> = named(
+  "applicant is not sanctioned",
+  async (app) =>
+    (await sanctionsService.isListed(app.applicantId))
+      ? fail("Applicant is on a sanctions list")
+      : pass(),
+);
+
+// A failed eligibility check declines. A check that throws is an outage,
+// not a "no": it gives onError ("review").
+const eligibility = credit.mapOutcome(
+  pipeRules([isAdult, isSupportedCountry]),
+  { failed: "declined" },
+);
+
+// A listed applicant is declined; a sanctions-service outage gives "review".
+const sanctions = credit.mapOutcome(isNotSanctioned, { failed: "declined" });
+
+const debtToIncome = (app: CreditApplication) =>
+  app.monthlyDebt / app.monthlyIncome;
+
+const debtToIncomeAbove = (percent: number) =>
+  named(
+    `debt to income above ${percent}%`,
+    (app: CreditApplication) => debtToIncome(app) > percent / 100,
+  );
+
+const affordability = credit.ifElse(
+  debtToIncomeAbove(50),
+  "declined",
+  credit.ifElse(debtToIncomeAbove(35), "review", "approved"),
+);
+
+const employment = credit.match(
+  named("employment", (app: CreditApplication) => app.employment),
+  { employed: "approved", self_employed: "review", unemployed: "declined" },
+  "review",
+);
+
+const bureauScore: Decision<CreditApplication, CreditOutcome> = named(
+  "credit bureau score",
+  async (app) => {
+    const score = await creditBureau.score(app.applicantId);
+    if (score >= 700) {
+      return credit.outcome("approved");
+    }
+    if (score >= 600) {
+      return credit.outcome("review");
+    }
+    return credit.outcome("declined");
+  },
+);
+
+const fraudRisk: Decision<CreditApplication, CreditOutcome> = named(
+  "fraud risk",
+  async (app) => {
+    const risk = await fraudService.riskScore(app);
+    if (risk > 0.7) {
+      return credit.outcome("declined");
+    }
+    if (risk > 0.3) {
+      return credit.outcome("review");
+    }
+    return credit.outcome("approved");
+  },
+);
+
+// New accounts asking for a lot always get a human look.
+const newAccountLargeLoan = credit.ifElse(
+  named(
+    "new account asking over 20k",
+    (app: CreditApplication) =>
+      app.accountAgeDays < 90 && app.requestedAmount > 20_000,
+  ),
+  "review",
+  "approved",
+);
+
+// Independent paid checks run in parallel.
+const externalChecks = credit.combineAll([bureauScore, fraudRisk]);
+
+// Sequential: the strongest outcome wins and the run stops at "declined", so
+// an ineligible applicant never reaches the paid checks.
+const creditPolicy = credit.combine([
+  eligibility,
+  sanctions,
+  affordability,
+  employment,
+  newAccountLargeLoan,
+  externalChecks,
+]);
+```
+
+```ts
+await creditPolicy(applicant); // { outcome: "approved" }
+await creditPolicy({ ...applicant, employment: "self_employed" }); // { outcome: "review" }
+await creditPolicy({ ...applicant, age: 16 }); // { outcome: "declined" }, no service called
+```
+
+### Precedence and early stop
+
+- **`combine`** starts from the first decision's outcome and merges each next one with the resolver. The default resolver, `strongestWins`, keeps the outcome declared first, and the first declared outcome is final: once the policy above reaches `declined`, nothing after it runs, so an ineligible applicant never reaches the paid checks.
+- **`combineAll`** starts every decision at once, waits for all of them, and merges in declaration order (not the order they finished in). Nothing stops early.
+- **`resolvers.runEveryCheck`** merges like `strongestWins` but is never final, so a `combine` runs every decision in order, for example for an audit trail:
+
+  ```ts
+  const audited = credit.combine([affordability, employment], {
+    resolver: credit.resolvers.runEveryCheck,
+  });
+  ```
+
+- For any other merge, pass your own `Resolver`: `combine(current, next)` returns a declared outcome and `isFinal(current)` says when to stop. Both are synchronous. `combineAll` reads only `combine`.
+
+Decisions have no timeouts: one that never settles keeps its `combine` pending. Put any time limit inside the decision itself (`withTimeout` is for rules).
+
+### When something goes wrong
+
+A decision never throws or rejects. A predicate or accessor that throws, a child decision that fails or returns a label outside the set, a resolver that throws: each gives `onError`. Override it for one combinator with `{ onError }`, and observe every such failure with `onErrorCaught`:
+
+```ts
+const credit = defineOutcomes(["declined", "review", "approved"], {
+  onError: "review",
+  onErrorCaught: (error) => logger.warn("credit decision failed", error),
+});
+
+// A broken employment lookup declines instead of sending the case to review.
+const strictEmployment = credit.match(byEmployment, cases, "review", {
+  onError: "declined",
+});
+```
+
+An outage is not a "no". In `mapOutcome`, a business failure built with `fail()` gives `mapping.failed`, but a failure the library caught (a rule that threw or timed out, which carries a `caughtCause`) gives `onError` and calls `onErrorCaught` with the cause. In the policy above, a sanctions-service outage gives `review`, while a listed applicant is `declined`. See [Caught failures](#caught-failures-outages-stay-unknown).
+
+### Rules inside decisions
+
+A rule returns `passed` or `failed`, so there are two ways to use one in a decision:
+
+- **`mapOutcome`**, as in the policy above. `passed` defaults to the last declared outcome (`approved`), so it usually needs only `failed`.
+- **A toolkit that declares both `"passed"` and `"failed"`** (other labels allowed) takes rules directly as children:
+
+  ```ts
+  const documents = defineOutcomes(["failed", "passed"], { onError: "failed" });
+
+  const documentsComplete = documents.combine([hasPayslip, hasIdDocument]);
+  const paperwork = credit.mapOutcome(documentsComplete, { failed: "review" });
+  ```
+
+### See a decision as a diagram
+
+`toMermaid` draws a decision without running it, with its outcomes as end nodes:
+
+```ts
+import { toMermaid } from "ts-rules-composer/mermaid";
+
+console.log(toMermaid(creditPolicy, { maxLabelLength: 60 }));
+```
+
+```mermaid
+flowchart TD
+  input([input])
+  subgraph root_sg["combine: strongest wins, in order, stops at declined"]
+  root_in(("fork"))
+  root_decisions_0_rule_steps_0["applicant is an adult"]
+  root_decisions_0_rule_steps_1["country is supported"]
+  root_decisions_0_passed(["approved"])
+  root_decisions_0_failed(["declined"])
+  root_decisions_1_rule["applicant is not sanctioned"]
+  root_decisions_1_passed(["approved"])
+  root_decisions_1_failed(["declined"])
+  root_decisions_2{"debt to income above 50#37;"}
+  root_decisions_2_ifTrue(["declined"])
+  root_decisions_2_ifFalse{"debt to income above 35#37;"}
+  root_decisions_2_ifFalse_ifTrue(["review"])
+  root_decisions_2_ifFalse_ifFalse(["approved"])
+  root_decisions_3{"employment"}
+  root_decisions_3_cases_0(["approved"])
+  root_decisions_3_cases_1(["review"])
+  root_decisions_3_cases_2(["declined"])
+  root_decisions_3_default(["review"])
+  root_decisions_4{"new account asking over 20k"}
+  root_decisions_4_ifTrue(["review"])
+  root_decisions_4_ifFalse(["approved"])
+  subgraph root_decisions_5_sg["combine: strongest wins, parallel"]
+  root_decisions_5_in(("fork"))
+  root_decisions_5_decisions_0["credit bureau score"]
+  root_decisions_5_decisions_1["fraud risk"]
+  root_decisions_5_out(("merge"))
+  end
+  root_out(("merge"))
+  end
+  outcome(["declined / review / approved"])
+  input --> root_in
+  root_in -->|"1"| root_decisions_0_rule_steps_0
+  root_decisions_0_rule_steps_0 --> root_decisions_0_rule_steps_1
+  root_decisions_0_rule_steps_1 -->|"pass"| root_decisions_0_passed
+  root_decisions_0_rule_steps_0 -.->|"fail"| root_decisions_0_failed
+  root_decisions_0_rule_steps_1 -.->|"fail"| root_decisions_0_failed
+  root_decisions_0_passed --> root_out
+  root_decisions_0_failed --> root_out
+  root_in -->|"2"| root_decisions_1_rule
+  root_decisions_1_rule -->|"pass"| root_decisions_1_passed
+  root_decisions_1_rule -.->|"fail"| root_decisions_1_failed
+  root_decisions_1_passed --> root_out
+  root_decisions_1_failed --> root_out
+  root_in -->|"3"| root_decisions_2
+  root_decisions_2 -->|"yes"| root_decisions_2_ifTrue
+  root_decisions_2 -->|"no"| root_decisions_2_ifFalse
+  root_decisions_2_ifFalse -->|"yes"| root_decisions_2_ifFalse_ifTrue
+  root_decisions_2_ifFalse -->|"no"| root_decisions_2_ifFalse_ifFalse
+  root_decisions_2_ifTrue --> root_out
+  root_decisions_2_ifFalse_ifTrue --> root_out
+  root_decisions_2_ifFalse_ifFalse --> root_out
+  root_in -->|"4"| root_decisions_3
+  root_decisions_3 -->|"employed"| root_decisions_3_cases_0
+  root_decisions_3 -->|"self_employed"| root_decisions_3_cases_1
+  root_decisions_3 -->|"unemployed"| root_decisions_3_cases_2
+  root_decisions_3 -->|"default"| root_decisions_3_default
+  root_decisions_3_cases_0 --> root_out
+  root_decisions_3_cases_1 --> root_out
+  root_decisions_3_cases_2 --> root_out
+  root_decisions_3_default --> root_out
+  root_in -->|"5"| root_decisions_4
+  root_decisions_4 -->|"yes"| root_decisions_4_ifTrue
+  root_decisions_4 -->|"no"| root_decisions_4_ifFalse
+  root_decisions_4_ifTrue --> root_out
+  root_decisions_4_ifFalse --> root_out
+  root_in -->|"6"| root_decisions_5_in
+  root_decisions_5_in --> root_decisions_5_decisions_0
+  root_decisions_5_decisions_0 --> root_decisions_5_out
+  root_decisions_5_in --> root_decisions_5_decisions_1
+  root_decisions_5_decisions_1 --> root_decisions_5_out
+  root_decisions_5_out --> root_out
+  root_out --> outcome
+```
+
+- Each outcome is a rounded end node where its path stops. There are no `passed` / `failed` terminals.
+- `combine` is a box with a fork and a `merge`. Its title says how outcomes merge and where the run stops, and the fork's edges are numbered in run order. `combineAll` says `parallel` and has no numbers. (The default `maxLabelLength` of 40 would cut this title, hence 60.)
+- `mapOutcome` draws the rule, then `pass` / `fail` edges to the mapped outcomes.
+- An exit with no known outcome (the merge, or a decision you wrote yourself) goes to one end node listing the declared set.
+- `onError` is not drawn, since almost any step can reach it, and `failEdges` has no effect.
+- A decision you wrote yourself, a `named` decision, and a decision from another toolkit under `mapOutcome` each draw as one box by default. A hand-written decision on its own draws as a rule diagram, because nothing about its structure is recorded.
+
 ## Diagrams
 
-`toGraph` and `toMermaid` describe a pipeline without running it, so you can draw the rules you actually ship. Neither calls your rules, predicates or accessors.
+`toGraph` and `toMermaid` describe a pipeline without running it, so you can draw the rules you actually ship. Neither calls your rules, predicates or accessors. Decisions render with their outcomes as end nodes; see [See a decision as a diagram](#see-a-decision-as-a-diagram).
 
 ```ts
 import { every, mapError, match, named, pipeRules, toGraph, withMemoize } from "ts-rules-composer";
@@ -364,7 +658,7 @@ toMermaid(pipeline, { direction: "LR", verbose: true, failEdges: true, maxLabelL
 | Option           | Default | Effect                                                                                                      |
 | ---------------- | ------- | ----------------------------------------------------------------------------------------------------------- |
 | `direction`      | `"TD"`  | `"TD"` (top down) or `"LR"` (left to right).                                                                |
-| `failEdges`      | `false` | Draw dotted edges from every step that can fail to a `failed` terminal. Off by default: they bury the happy path. |
+| `failEdges`      | `false` | Draw dotted edges from every step that can fail to a `failed` terminal. Off by default: they bury the happy path. No effect on decisions. |
 | `verbose`        | `false` | Also show `withDebug`, `withTap`, `mapError` and `withLazyContext` (a group title when the wrapped rule is composite). |
 | `maxLabelLength` | `40`    | Longest label text, cut with `…` (minimum 2). Badges are never cut.                                          |
 
@@ -1058,6 +1352,10 @@ Invalid rule - returned a 1.x result ({ status }); 2.0 results use { outcome }
 ```
 
 **Unsafe mode does not check results. With `errorHandlingMode: "unsafe"`, a `pipeRules`, `composeRules` or `every` pipeline skips a 1.x `{ status: "failed" }` result and can return a pass, so the check fails open.** The compiler catches this only for results it can type-check. If a rule is plain JavaScript, or returns a value typed `any` or forced with `as`, finish the rename before you use unsafe mode.
+
+### Diagrams and graph JSON
+
+Rule diagrams from `toMermaid` are unchanged. `toGraph` JSON is now `version: 2` and has three new node kinds, `outcome`, `mapOutcome` and `combine`; a decision graph also carries `outcomes` and `onError`. Code that switches over `GraphNode` kinds exhaustively must handle the new ones.
 
 ### Caught failures (outages) stay unknown
 
