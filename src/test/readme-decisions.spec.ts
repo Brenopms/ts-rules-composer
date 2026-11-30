@@ -37,18 +37,9 @@ beforeEach(() => {
 });
 
 describe("README Decisions: Build a policy", () => {
-  it("shows the tested credit policy verbatim", () => {
-    const source = readFileSync(
-      new URL("./helpers/credit-policy.ts", import.meta.url),
-      "utf8",
-    );
-    const start = source.indexOf("const SUPPORTED_COUNTRIES");
-    const end = source.indexOf("]);", source.indexOf("const creditPolicy")) + 3;
-
-    // The README shows the policy as plain declarations, without `export`.
-    const policy = source.slice(start, end).replace(/^export /gm, "");
-
-    expect(readme).toContain(`\`\`\`ts\n${policy}\n\`\`\``);
+  it("links to the tested credit policy", () => {
+    // The README shows only the policy's diagram and links here for the code.
+    expect(readme).toContain("(./src/test/helpers/credit-policy.ts)");
   });
 
   it("gives the outcomes the README lists", async () => {

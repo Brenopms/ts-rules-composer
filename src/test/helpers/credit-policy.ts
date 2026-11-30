@@ -38,7 +38,7 @@ export const fraudService = {
   riskScore: vi.fn<(app: CreditApplication) => Promise<number>>(),
 };
 
-// Policy. README.md "Decisions" copies it from SUPPORTED_COUNTRIES to creditPolicy.
+// Policy. README.md shows its diagram and links to this file for the code.
 // Order is precedence: an earlier outcome outranks every later one.
 export const credit = defineOutcomes(["declined", "review", "approved"], {
   onError: "review",
