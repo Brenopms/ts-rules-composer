@@ -6,16 +6,18 @@ import { prepareRuleExecution } from "./rule-execution";
 /**
  * Pipes multiple rules into a single rule that runs them sequentially (fail-fast).
  * Stops at the first failure and returns the error.
+ *
+ * ## Caveats
+ *
+ * - Rules are executed from left to right
+ * - Rules are executed in sequence, not in parallel
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error (defaults to string)
  * @template TContext - The type of the context object (optional)
  * @param rules - Array of rules to compose
- * @param options - Configuration options
- * @param options.cloneContext - Whether to clone the context once per composed invocation (default: false)
- * @param options.errorHandlingMode - Determines how errors are handled:
- *   - 'safe': (default) Converts thrown errors to validation failures
- *   - 'unsafe': Lets errors propagate (use only in performance-critical paths)
- * @param options.errorTransform - Custom transformation for caught errors
+ * @param options - Context cloning and error handling; see
+ *   {@link CompositionOptions}
  * @returns A new rule that pipes all input rules
  * @example
  * const rule = pipeRules([
@@ -25,13 +27,6 @@ import { prepareRuleExecution } from "./rule-execution";
  * ]);
  *
  * const result = await rule("test@example.com");
- * @caveats
- * - Rules are execute from left to right
- * - Rules are executed in sequence, not in parallel
- * - Cloning behavior follows this priority:
- *   1. Uses shallowClone if options.shallowClone = true
- *   2. Uses structuredClone if available and options.structuredClone = true
- *   3. Falls back to JSON clone otherwise
  */
 export const pipeRules = <TInput, TError = string, TContext = unknown>(
   rules: Rule<TInput, TError, TContext>[],

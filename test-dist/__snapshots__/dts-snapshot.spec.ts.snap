@@ -795,16 +795,17 @@ export declare const withTimeout: <TInput, TError, TContext>(rule: Rule<TInput, 
  * Composes multiple rules into a single rule that runs them in right-to-left order (fail-fast).
  * Stops at the first failure and returns the error.
  *
+ * ## Caveats
+ *
+ * - Rules are executed from **right to left**
+ * - Rules are executed sequentially (not in parallel)
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error (defaults to string)
  * @template TContext - The type of the context object (optional)
  * @param rules - Array of rules to compose
- * @param options - Configuration options
- * @param options.cloneContext - Whether to clone the context once per composed invocation (default: false)
- * @param options.errorHandlingMode - Determines how errors are handled:
- *   - 'safe': (default) Converts thrown errors to validation failures
- *   - 'unsafe': Lets errors propagate (use only in performance-critical paths)
- * @param options.errorTransform - Custom transformation for caught errors
+ * @param options - Context cloning and error handling; see
+ *   {@link CompositionOptions}
  * @returns A new rule that composes all input rules
  *
  * @example
@@ -815,22 +816,18 @@ export declare const withTimeout: <TInput, TError, TContext>(rule: Rule<TInput, 
  * ]);
  *
  * const result = await rule(input);
- *
- * @caveats
- * - Rules are executed from **right to left**
- * - Rules are executed sequentially (not in parallel)
- * - Cloning behavior follows this priority:
- *   1. Uses shallowClone if options.shallowClone = true
- *   2. Uses structuredClone if available and options.structuredClone = true
- *   3. Falls back to JSON clone otherwise
  */
 export declare const composeRules: <TInput, TError = string, TContext = unknown>(rules: Rule<TInput, TError, TContext>[], options?: CompositionOptions<TError>) => Rule<TInput, TError, TContext>;
 /**
  * Pipes a value through a series of functions (left-to-right composition).
+ *
+ * ## Caveats
+ *
+ * - Takes up to 10 functions. Passing more is a type error
+ *
  * @template A - The input type
  * @template B - The output type after first function
  * @param value - The initial value
- * @param fns - Functions to apply sequentially
  * @returns The result of applying all functions to the initial value
  * @example
  * const result = pipe(
@@ -839,9 +836,6 @@ export declare const composeRules: <TInput, TError = string, TContext = unknown>
  *   (x) => x + 3,
  *   (x) => \`Result: \${x}\`
  * ); // "Result: 13"
- * @caveats
- * - Currently supports up to 10 functions with proper type inference
- * - For more functions, type information will be lost
  */
 export declare function pipe<A>(value: A): A;
 export declare function pipe<A, B>(value: A, fn1: (arg: A) => B): B;
@@ -857,16 +851,18 @@ export declare function pipe<A, B, C, D, E, F, G, H, I, J, K>(value: A, fn1: (ar
 /**
  * Pipes multiple rules into a single rule that runs them sequentially (fail-fast).
  * Stops at the first failure and returns the error.
+ *
+ * ## Caveats
+ *
+ * - Rules are executed from left to right
+ * - Rules are executed in sequence, not in parallel
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error (defaults to string)
  * @template TContext - The type of the context object (optional)
  * @param rules - Array of rules to compose
- * @param options - Configuration options
- * @param options.cloneContext - Whether to clone the context once per composed invocation (default: false)
- * @param options.errorHandlingMode - Determines how errors are handled:
- *   - 'safe': (default) Converts thrown errors to validation failures
- *   - 'unsafe': Lets errors propagate (use only in performance-critical paths)
- * @param options.errorTransform - Custom transformation for caught errors
+ * @param options - Context cloning and error handling; see
+ *   {@link CompositionOptions}
  * @returns A new rule that pipes all input rules
  * @example
  * const rule = pipeRules([
@@ -876,13 +872,6 @@ export declare function pipe<A, B, C, D, E, F, G, H, I, J, K>(value: A, fn1: (ar
  * ]);
  *
  * const result = await rule("test@example.com");
- * @caveats
- * - Rules are execute from left to right
- * - Rules are executed in sequence, not in parallel
- * - Cloning behavior follows this priority:
- *   1. Uses shallowClone if options.shallowClone = true
- *   2. Uses structuredClone if available and options.structuredClone = true
- *   3. Falls back to JSON clone otherwise
  */
 export declare const pipeRules: <TInput, TError = string, TContext = unknown>(rules: Rule<TInput, TError, TContext>[], options?: CompositionOptions<TError>) => Rule<TInput, TError, TContext>;
 /** A declared outcome (constant decision) or a decision to run. */
@@ -2120,16 +2109,17 @@ export declare const withTimeout: <TInput, TError, TContext>(rule: Rule<TInput, 
  * Composes multiple rules into a single rule that runs them in right-to-left order (fail-fast).
  * Stops at the first failure and returns the error.
  *
+ * ## Caveats
+ *
+ * - Rules are executed from **right to left**
+ * - Rules are executed sequentially (not in parallel)
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error (defaults to string)
  * @template TContext - The type of the context object (optional)
  * @param rules - Array of rules to compose
- * @param options - Configuration options
- * @param options.cloneContext - Whether to clone the context once per composed invocation (default: false)
- * @param options.errorHandlingMode - Determines how errors are handled:
- *   - 'safe': (default) Converts thrown errors to validation failures
- *   - 'unsafe': Lets errors propagate (use only in performance-critical paths)
- * @param options.errorTransform - Custom transformation for caught errors
+ * @param options - Context cloning and error handling; see
+ *   {@link CompositionOptions}
  * @returns A new rule that composes all input rules
  *
  * @example
@@ -2140,22 +2130,18 @@ export declare const withTimeout: <TInput, TError, TContext>(rule: Rule<TInput, 
  * ]);
  *
  * const result = await rule(input);
- *
- * @caveats
- * - Rules are executed from **right to left**
- * - Rules are executed sequentially (not in parallel)
- * - Cloning behavior follows this priority:
- *   1. Uses shallowClone if options.shallowClone = true
- *   2. Uses structuredClone if available and options.structuredClone = true
- *   3. Falls back to JSON clone otherwise
  */
 export declare const composeRules: <TInput, TError = string, TContext = unknown>(rules: Rule<TInput, TError, TContext>[], options?: CompositionOptions<TError>) => Rule<TInput, TError, TContext>;
 /**
  * Pipes a value through a series of functions (left-to-right composition).
+ *
+ * ## Caveats
+ *
+ * - Takes up to 10 functions. Passing more is a type error
+ *
  * @template A - The input type
  * @template B - The output type after first function
  * @param value - The initial value
- * @param fns - Functions to apply sequentially
  * @returns The result of applying all functions to the initial value
  * @example
  * const result = pipe(
@@ -2164,9 +2150,6 @@ export declare const composeRules: <TInput, TError = string, TContext = unknown>
  *   (x) => x + 3,
  *   (x) => \`Result: \${x}\`
  * ); // "Result: 13"
- * @caveats
- * - Currently supports up to 10 functions with proper type inference
- * - For more functions, type information will be lost
  */
 export declare function pipe<A>(value: A): A;
 export declare function pipe<A, B>(value: A, fn1: (arg: A) => B): B;
@@ -2182,16 +2165,18 @@ export declare function pipe<A, B, C, D, E, F, G, H, I, J, K>(value: A, fn1: (ar
 /**
  * Pipes multiple rules into a single rule that runs them sequentially (fail-fast).
  * Stops at the first failure and returns the error.
+ *
+ * ## Caveats
+ *
+ * - Rules are executed from left to right
+ * - Rules are executed in sequence, not in parallel
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error (defaults to string)
  * @template TContext - The type of the context object (optional)
  * @param rules - Array of rules to compose
- * @param options - Configuration options
- * @param options.cloneContext - Whether to clone the context once per composed invocation (default: false)
- * @param options.errorHandlingMode - Determines how errors are handled:
- *   - 'safe': (default) Converts thrown errors to validation failures
- *   - 'unsafe': Lets errors propagate (use only in performance-critical paths)
- * @param options.errorTransform - Custom transformation for caught errors
+ * @param options - Context cloning and error handling; see
+ *   {@link CompositionOptions}
  * @returns A new rule that pipes all input rules
  * @example
  * const rule = pipeRules([
@@ -2201,13 +2186,6 @@ export declare function pipe<A, B, C, D, E, F, G, H, I, J, K>(value: A, fn1: (ar
  * ]);
  *
  * const result = await rule("test@example.com");
- * @caveats
- * - Rules are execute from left to right
- * - Rules are executed in sequence, not in parallel
- * - Cloning behavior follows this priority:
- *   1. Uses shallowClone if options.shallowClone = true
- *   2. Uses structuredClone if available and options.structuredClone = true
- *   3. Falls back to JSON clone otherwise
  */
 export declare const pipeRules: <TInput, TError = string, TContext = unknown>(rules: Rule<TInput, TError, TContext>[], options?: CompositionOptions<TError>) => Rule<TInput, TError, TContext>;
 /** A declared outcome (constant decision) or a decision to run. */

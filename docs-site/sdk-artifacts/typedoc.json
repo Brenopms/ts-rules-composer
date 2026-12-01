@@ -6251,7 +6251,7 @@
 								"summary": [
 									{
 										"kind": "text",
-										"text": "Composes multiple rules into a single rule that runs them in right-to-left order (fail-fast).\nStops at the first failure and returns the error."
+										"text": "Composes multiple rules into a single rule that runs them in right-to-left order (fail-fast).\nStops at the first failure and returns the error.\n\n## Caveats\n\n- Rules are executed from **right to left**\n- Rules are executed sequentially (not in parallel)"
 									}
 								],
 								"blockTags": [
@@ -6270,15 +6270,6 @@
 											{
 												"kind": "code",
 												"text": "```ts\nconst rule = composeRules([\n  finalCheck,\n  normalizeInput,\n  validateBase\n]);\n\nconst result = await rule(input);\n```"
-											}
-										]
-									},
-									{
-										"tag": "@caveats",
-										"content": [
-											{
-												"kind": "text",
-												"text": "- Rules are executed from **right to left**\n- Rules are executed sequentially (not in parallel)\n- Cloning behavior follows this priority:\n  1. Uses shallowClone if options.shallowClone = true\n  2. Uses structuredClone if available and options.structuredClone = true\n  3. Falls back to JSON clone otherwise"
 											}
 										]
 									}
@@ -6397,7 +6388,13 @@
 										"summary": [
 											{
 												"kind": "text",
-												"text": "Configuration options"
+												"text": "Context cloning and error handling; see\n  "
+											},
+											{
+												"kind": "inline-tag",
+												"tag": "@link",
+												"text": "CompositionOptions",
+												"target": 597
 											}
 										]
 									},
@@ -6414,27 +6411,7 @@
 											}
 										],
 										"name": "CompositionOptions",
-										"package": "ts-rules-composer",
-										"highlightedProperties": {
-											"cloneContext": [
-												{
-													"kind": "text",
-													"text": "Whether to clone the context once per composed invocation (default: false)"
-												}
-											],
-											"errorHandlingMode": [
-												{
-													"kind": "text",
-													"text": "Determines how errors are handled:\n  - 'safe': (default) Converts thrown errors to validation failures\n  - 'unsafe': Lets errors propagate (use only in performance-critical paths)"
-												}
-											],
-											"errorTransform": [
-												{
-													"kind": "text",
-													"text": "Custom transformation for caught errors"
-												}
-											]
-										}
+										"package": "ts-rules-composer"
 									},
 									"defaultValue": "{}"
 								}
@@ -9553,7 +9530,7 @@
 								"summary": [
 									{
 										"kind": "text",
-										"text": "Pipes a value through a series of functions (left-to-right composition)."
+										"text": "Pipes a value through a series of functions (left-to-right composition).\n\n## Caveats\n\n- Takes up to 10 functions. Passing more is a type error"
 									}
 								],
 								"blockTags": [
@@ -9572,15 +9549,6 @@
 											{
 												"kind": "code",
 												"text": "```ts\nconst result = pipe(\n  5,\n  (x) => x * 2,\n  (x) => x + 3,\n  (x) => `Result: ${x}`\n); // \"Result: 13\"\n```"
-											}
-										]
-									},
-									{
-										"tag": "@caveats",
-										"content": [
-											{
-												"kind": "text",
-												"text": "- Currently supports up to 10 functions with proper type inference\n- For more functions, type information will be lost"
 											}
 										]
 									}
@@ -9645,7 +9613,7 @@
 								"summary": [
 									{
 										"kind": "text",
-										"text": "Pipes a value through a series of functions (left-to-right composition)."
+										"text": "Pipes a value through a series of functions (left-to-right composition).\n\n## Caveats\n\n- Takes up to 10 functions. Passing more is a type error"
 									}
 								],
 								"blockTags": [
@@ -9664,15 +9632,6 @@
 											{
 												"kind": "code",
 												"text": "```ts\nconst result = pipe(\n  5,\n  (x) => x * 2,\n  (x) => x + 3,\n  (x) => `Result: ${x}`\n); // \"Result: 13\"\n```"
-											}
-										]
-									},
-									{
-										"tag": "@caveats",
-										"content": [
-											{
-												"kind": "text",
-												"text": "- Currently supports up to 10 functions with proper type inference\n- For more functions, type information will be lost"
 											}
 										]
 									}
@@ -9801,7 +9760,7 @@
 								"summary": [
 									{
 										"kind": "text",
-										"text": "Pipes a value through a series of functions (left-to-right composition)."
+										"text": "Pipes a value through a series of functions (left-to-right composition).\n\n## Caveats\n\n- Takes up to 10 functions. Passing more is a type error"
 									}
 								],
 								"blockTags": [
@@ -9820,15 +9779,6 @@
 											{
 												"kind": "code",
 												"text": "```ts\nconst result = pipe(\n  5,\n  (x) => x * 2,\n  (x) => x + 3,\n  (x) => `Result: ${x}`\n); // \"Result: 13\"\n```"
-											}
-										]
-									},
-									{
-										"tag": "@caveats",
-										"content": [
-											{
-												"kind": "text",
-												"text": "- Currently supports up to 10 functions with proper type inference\n- For more functions, type information will be lost"
 											}
 										]
 									}
@@ -10013,7 +9963,7 @@
 								"summary": [
 									{
 										"kind": "text",
-										"text": "Pipes a value through a series of functions (left-to-right composition)."
+										"text": "Pipes a value through a series of functions (left-to-right composition).\n\n## Caveats\n\n- Takes up to 10 functions. Passing more is a type error"
 									}
 								],
 								"blockTags": [
@@ -10032,15 +9982,6 @@
 											{
 												"kind": "code",
 												"text": "```ts\nconst result = pipe(\n  5,\n  (x) => x * 2,\n  (x) => x + 3,\n  (x) => `Result: ${x}`\n); // \"Result: 13\"\n```"
-											}
-										]
-									},
-									{
-										"tag": "@caveats",
-										"content": [
-											{
-												"kind": "text",
-												"text": "- Currently supports up to 10 functions with proper type inference\n- For more functions, type information will be lost"
 											}
 										]
 									}
@@ -10281,7 +10222,7 @@
 								"summary": [
 									{
 										"kind": "text",
-										"text": "Pipes a value through a series of functions (left-to-right composition)."
+										"text": "Pipes a value through a series of functions (left-to-right composition).\n\n## Caveats\n\n- Takes up to 10 functions. Passing more is a type error"
 									}
 								],
 								"blockTags": [
@@ -10300,15 +10241,6 @@
 											{
 												"kind": "code",
 												"text": "```ts\nconst result = pipe(\n  5,\n  (x) => x * 2,\n  (x) => x + 3,\n  (x) => `Result: ${x}`\n); // \"Result: 13\"\n```"
-											}
-										]
-									},
-									{
-										"tag": "@caveats",
-										"content": [
-											{
-												"kind": "text",
-												"text": "- Currently supports up to 10 functions with proper type inference\n- For more functions, type information will be lost"
 											}
 										]
 									}
@@ -10605,7 +10537,7 @@
 								"summary": [
 									{
 										"kind": "text",
-										"text": "Pipes a value through a series of functions (left-to-right composition)."
+										"text": "Pipes a value through a series of functions (left-to-right composition).\n\n## Caveats\n\n- Takes up to 10 functions. Passing more is a type error"
 									}
 								],
 								"blockTags": [
@@ -10624,15 +10556,6 @@
 											{
 												"kind": "code",
 												"text": "```ts\nconst result = pipe(\n  5,\n  (x) => x * 2,\n  (x) => x + 3,\n  (x) => `Result: ${x}`\n); // \"Result: 13\"\n```"
-											}
-										]
-									},
-									{
-										"tag": "@caveats",
-										"content": [
-											{
-												"kind": "text",
-												"text": "- Currently supports up to 10 functions with proper type inference\n- For more functions, type information will be lost"
 											}
 										]
 									}
@@ -10985,7 +10908,7 @@
 								"summary": [
 									{
 										"kind": "text",
-										"text": "Pipes a value through a series of functions (left-to-right composition)."
+										"text": "Pipes a value through a series of functions (left-to-right composition).\n\n## Caveats\n\n- Takes up to 10 functions. Passing more is a type error"
 									}
 								],
 								"blockTags": [
@@ -11004,15 +10927,6 @@
 											{
 												"kind": "code",
 												"text": "```ts\nconst result = pipe(\n  5,\n  (x) => x * 2,\n  (x) => x + 3,\n  (x) => `Result: ${x}`\n); // \"Result: 13\"\n```"
-											}
-										]
-									},
-									{
-										"tag": "@caveats",
-										"content": [
-											{
-												"kind": "text",
-												"text": "- Currently supports up to 10 functions with proper type inference\n- For more functions, type information will be lost"
 											}
 										]
 									}
@@ -11421,7 +11335,7 @@
 								"summary": [
 									{
 										"kind": "text",
-										"text": "Pipes a value through a series of functions (left-to-right composition)."
+										"text": "Pipes a value through a series of functions (left-to-right composition).\n\n## Caveats\n\n- Takes up to 10 functions. Passing more is a type error"
 									}
 								],
 								"blockTags": [
@@ -11440,15 +11354,6 @@
 											{
 												"kind": "code",
 												"text": "```ts\nconst result = pipe(\n  5,\n  (x) => x * 2,\n  (x) => x + 3,\n  (x) => `Result: ${x}`\n); // \"Result: 13\"\n```"
-											}
-										]
-									},
-									{
-										"tag": "@caveats",
-										"content": [
-											{
-												"kind": "text",
-												"text": "- Currently supports up to 10 functions with proper type inference\n- For more functions, type information will be lost"
 											}
 										]
 									}
@@ -11913,7 +11818,7 @@
 								"summary": [
 									{
 										"kind": "text",
-										"text": "Pipes a value through a series of functions (left-to-right composition)."
+										"text": "Pipes a value through a series of functions (left-to-right composition).\n\n## Caveats\n\n- Takes up to 10 functions. Passing more is a type error"
 									}
 								],
 								"blockTags": [
@@ -11932,15 +11837,6 @@
 											{
 												"kind": "code",
 												"text": "```ts\nconst result = pipe(\n  5,\n  (x) => x * 2,\n  (x) => x + 3,\n  (x) => `Result: ${x}`\n); // \"Result: 13\"\n```"
-											}
-										]
-									},
-									{
-										"tag": "@caveats",
-										"content": [
-											{
-												"kind": "text",
-												"text": "- Currently supports up to 10 functions with proper type inference\n- For more functions, type information will be lost"
 											}
 										]
 									}
@@ -12461,7 +12357,7 @@
 								"summary": [
 									{
 										"kind": "text",
-										"text": "Pipes a value through a series of functions (left-to-right composition)."
+										"text": "Pipes a value through a series of functions (left-to-right composition).\n\n## Caveats\n\n- Takes up to 10 functions. Passing more is a type error"
 									}
 								],
 								"blockTags": [
@@ -12480,15 +12376,6 @@
 											{
 												"kind": "code",
 												"text": "```ts\nconst result = pipe(\n  5,\n  (x) => x * 2,\n  (x) => x + 3,\n  (x) => `Result: ${x}`\n); // \"Result: 13\"\n```"
-											}
-										]
-									},
-									{
-										"tag": "@caveats",
-										"content": [
-											{
-												"kind": "text",
-												"text": "- Currently supports up to 10 functions with proper type inference\n- For more functions, type information will be lost"
 											}
 										]
 									}
@@ -13065,7 +12952,7 @@
 								"summary": [
 									{
 										"kind": "text",
-										"text": "Pipes a value through a series of functions (left-to-right composition)."
+										"text": "Pipes a value through a series of functions (left-to-right composition).\n\n## Caveats\n\n- Takes up to 10 functions. Passing more is a type error"
 									}
 								],
 								"blockTags": [
@@ -13084,15 +12971,6 @@
 											{
 												"kind": "code",
 												"text": "```ts\nconst result = pipe(\n  5,\n  (x) => x * 2,\n  (x) => x + 3,\n  (x) => `Result: ${x}`\n); // \"Result: 13\"\n```"
-											}
-										]
-									},
-									{
-										"tag": "@caveats",
-										"content": [
-											{
-												"kind": "text",
-												"text": "- Currently supports up to 10 functions with proper type inference\n- For more functions, type information will be lost"
 											}
 										]
 									}
@@ -13734,7 +13612,7 @@
 								"summary": [
 									{
 										"kind": "text",
-										"text": "Pipes multiple rules into a single rule that runs them sequentially (fail-fast).\nStops at the first failure and returns the error."
+										"text": "Pipes multiple rules into a single rule that runs them sequentially (fail-fast).\nStops at the first failure and returns the error.\n\n## Caveats\n\n- Rules are executed from left to right\n- Rules are executed in sequence, not in parallel"
 									}
 								],
 								"blockTags": [
@@ -13753,15 +13631,6 @@
 											{
 												"kind": "code",
 												"text": "```ts\nconst rule = pipeRules([\n  validateString,\n  validateLength,\n  validateFormat\n]);\n\nconst result = await rule(\"test@example.com\");\n```"
-											}
-										]
-									},
-									{
-										"tag": "@caveats",
-										"content": [
-											{
-												"kind": "text",
-												"text": "- Rules are execute from left to right\n- Rules are executed in sequence, not in parallel\n- Cloning behavior follows this priority:\n  1. Uses shallowClone if options.shallowClone = true\n  2. Uses structuredClone if available and options.structuredClone = true\n  3. Falls back to JSON clone otherwise"
 											}
 										]
 									}
@@ -13880,7 +13749,13 @@
 										"summary": [
 											{
 												"kind": "text",
-												"text": "Configuration options"
+												"text": "Context cloning and error handling; see\n  "
+											},
+											{
+												"kind": "inline-tag",
+												"tag": "@link",
+												"text": "CompositionOptions",
+												"target": 597
 											}
 										]
 									},
@@ -13897,27 +13772,7 @@
 											}
 										],
 										"name": "CompositionOptions",
-										"package": "ts-rules-composer",
-										"highlightedProperties": {
-											"cloneContext": [
-												{
-													"kind": "text",
-													"text": "Whether to clone the context once per composed invocation (default: false)"
-												}
-											],
-											"errorHandlingMode": [
-												{
-													"kind": "text",
-													"text": "Determines how errors are handled:\n  - 'safe': (default) Converts thrown errors to validation failures\n  - 'unsafe': Lets errors propagate (use only in performance-critical paths)"
-												}
-											],
-											"errorTransform": [
-												{
-													"kind": "text",
-													"text": "Custom transformation for caught errors"
-												}
-											]
-										}
+										"package": "ts-rules-composer"
 									},
 									"defaultValue": "{}"
 								}
