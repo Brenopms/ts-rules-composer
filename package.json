@@ -49,6 +49,8 @@
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
     "generate-docs": "typedoc --options typedoc/typedoc.json",
+    "docs:api": "typedoc --options typedoc/api.json",
+    "docs:api:check": "npm run docs:api && git diff --exit-code -- docs-site/sdk-artifacts",
     "release": "semantic-release"
   },
   "engines": {
