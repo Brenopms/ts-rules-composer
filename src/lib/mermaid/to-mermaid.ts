@@ -550,15 +550,17 @@ const draw = (
  * Draws every node kind. Timeout, retry and memoize show as badges on the
  * wrapped rule; debug, tap and mapError only with `verbose`.
  *
+ * ## Caveats
+ *
+ * - Nothing is executed: rules, predicates and accessors are never called.
+ * - Anonymous functions print as `rule #n`; use `named` for a real name.
+ * - `failEdges` defaults to `false`; pass `true` for dotted edges to `failed`.
+ *
  * @example
  * const text = toMermaid(pipeRules([hasItems, withinLimit]), {
  *   direction: "LR",
  *   failEdges: true,
  * });
- * @caveats
- * - Nothing is executed: rules, predicates and accessors are never called.
- * - Anonymous functions print as `rule #n`; use `named` for a real name.
- * - `failEdges` defaults to `false`; pass `true` for dotted edges to `failed`.
  */
 export function toMermaid<TInput, TError, TContext>(
   rule: Rule<TInput, TError, TContext>,
@@ -567,10 +569,12 @@ export function toMermaid<TInput, TError, TContext>(
 /**
  * Renders a decision as Mermaid flowchart source, without running it.
  *
+ * ## Caveats
+ *
+ * - Nothing is executed: decisions, predicates and selectors are never called.
+ *
  * @example
  * const text = toMermaid(credit.ifElse(isHighRisk, declined, approved));
- * @caveats
- * - Nothing is executed: decisions, predicates and selectors are never called.
  */
 export function toMermaid<TInput, O extends string, TContext>(
   decision: Decision<TInput, O, TContext>,

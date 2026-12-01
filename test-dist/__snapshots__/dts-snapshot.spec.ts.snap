@@ -1225,14 +1225,16 @@ type RuleGraph = {
  * forwards its arguments and result as-is, and the function you pass in is
  * not modified.
  *
+ * ## Caveats
+ *
+ * - A named rule is described as a single box, even if it was built from
+ *   combinators. Use that to collapse a sub-pipeline in a diagram.
+ * - The wrapper adds one function call per invocation.
+ *
  * @example
  * const adult = named("Is adult", (user: User) => user.age >= 18);
  * const minAge = (years: number) =>
  *   named(\`Min age \${years}\`, ageRule(years), { params: { years } });
- * @caveats
- * - A named rule is described as a single box, even if it was built from
- *   combinators. Use that to collapse a sub-pipeline in a diagram.
- * - The wrapper adds one function call per invocation.
  */
 export declare const named: <F extends Fn>(name: string, fn: F, options?: {
   params?: Record<string, unknown>;
@@ -1243,21 +1245,25 @@ export declare const named: <F extends Fn>(name: string, fn: F, options?: {
  * Rules built with this package's combinators are described structurally; any
  * other function (including your own wrappers) is a single leaf rule.
  *
+ * ## Caveats
+ *
+ * - Nothing is executed: rules, predicates and accessors are never called.
+ * - Anonymous functions are labelled \`rule #n\`; use \`named\` for a real name.
+ *
  * @example
  * const graph = toGraph(pipeRules([hasItems, withinLimit]));
  * // { version: 2, root: { kind: "sequence", steps: [...] } }
- * @caveats
- * - Nothing is executed: rules, predicates and accessors are never called.
- * - Anonymous functions are labelled \`rule #n\`; use \`named\` for a real name.
  */
 export declare function toGraph<TInput, TError, TContext>(rule: Rule<TInput, TError, TContext>): RuleGraph;
 /**
  * Describes a decision as a JSON-serializable graph, without running it.
  *
+ * ## Caveats
+ *
+ * - Nothing is executed: decisions, predicates and selectors are never called.
+ *
  * @example
  * const graph = toGraph(credit.ifElse(isHighRisk, declined, approved));
- * @caveats
- * - Nothing is executed: decisions, predicates and selectors are never called.
  */
 export declare function toGraph<TInput, O extends string, TContext>(decision: Decision<TInput, O, TContext>): RuleGraph;
 /**
@@ -1273,6 +1279,12 @@ export declare function toGraph<TInput, O extends string, TContext>(decision: De
 export declare const hasContext: <T>(ctx: T | undefined) => ctx is T;
 /**
  * Creates a rule that requires specific context to be present.
+ *
+ * ## Caveats
+ *
+ * - Fails immediately if context check fails
+ * - Provides type safety for context requirements
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error
  * @template TContext - The base context type
@@ -1287,9 +1299,6 @@ export declare const hasContext: <T>(ctx: T | undefined) => ctx is T;
  *   (input, context: AdminContext) => { ... },
  *   (ctx): ctx is AdminContext => ctx?.role === "admin"
  * );
- * @caveats
- * - Fails immediately if context check fails
- * - Provides type safety for context requirements
  */
 export declare const requireContextRule: <TInput, TError, TContext, TRequiredContext extends TContext>(error: TError, rule: (input: TInput, context: TRequiredContext) => Promise<RuleResult<TError>> | RuleResult<TError>, contextCheck?: (context: TContext | undefined) => context is TRequiredContext) => Rule<TInput, TError, TContext>;
 /**
@@ -1308,6 +1317,14 @@ await userRule("action", { userId: "admin" }); // passes
  */
 /**
  * Creates a rule that loads context lazily before execution.
+ *
+ * ## Caveats
+ *
+ * - Context loading failures, and throws or rejections from the rule, become
+ *   caught failures. The \`error\` is the thrown \`Error\`'s message, or \`"Context
+ *   loading failed"\` for any other value, and \`caughtCause\` is the thrown value
+ * - The loader is called for every rule execution
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error
  * @template TContext - The type of the context object
@@ -1319,10 +1336,6 @@ await userRule("action", { userId: "admin" }); // passes
  *   async (userId) => await loadUserContext(userId),
  *   validateUser
  * );
- * @caveats
- * - Context loading failures, and throws or rejections from the rule, become
- *   caught failures: the message as \`error\`, the thrown value as \`caughtCause\`
- * - The loader is called for every rule execution
  */
 export declare const withLazyContext: <TInput, TError, TContext>(loader: (input: TInput) => Promise<TContext> | TContext, rule: Rule<TInput, TError, TContext>) => Rule<TInput, TError>;
 /**
@@ -2577,14 +2590,16 @@ type RuleGraph = {
  * forwards its arguments and result as-is, and the function you pass in is
  * not modified.
  *
+ * ## Caveats
+ *
+ * - A named rule is described as a single box, even if it was built from
+ *   combinators. Use that to collapse a sub-pipeline in a diagram.
+ * - The wrapper adds one function call per invocation.
+ *
  * @example
  * const adult = named("Is adult", (user: User) => user.age >= 18);
  * const minAge = (years: number) =>
  *   named(\`Min age \${years}\`, ageRule(years), { params: { years } });
- * @caveats
- * - A named rule is described as a single box, even if it was built from
- *   combinators. Use that to collapse a sub-pipeline in a diagram.
- * - The wrapper adds one function call per invocation.
  */
 export declare const named: <F extends Fn>(name: string, fn: F, options?: {
   params?: Record<string, unknown>;
@@ -2595,21 +2610,25 @@ export declare const named: <F extends Fn>(name: string, fn: F, options?: {
  * Rules built with this package's combinators are described structurally; any
  * other function (including your own wrappers) is a single leaf rule.
  *
+ * ## Caveats
+ *
+ * - Nothing is executed: rules, predicates and accessors are never called.
+ * - Anonymous functions are labelled \`rule #n\`; use \`named\` for a real name.
+ *
  * @example
  * const graph = toGraph(pipeRules([hasItems, withinLimit]));
  * // { version: 2, root: { kind: "sequence", steps: [...] } }
- * @caveats
- * - Nothing is executed: rules, predicates and accessors are never called.
- * - Anonymous functions are labelled \`rule #n\`; use \`named\` for a real name.
  */
 export declare function toGraph<TInput, TError, TContext>(rule: Rule<TInput, TError, TContext>): RuleGraph;
 /**
  * Describes a decision as a JSON-serializable graph, without running it.
  *
+ * ## Caveats
+ *
+ * - Nothing is executed: decisions, predicates and selectors are never called.
+ *
  * @example
  * const graph = toGraph(credit.ifElse(isHighRisk, declined, approved));
- * @caveats
- * - Nothing is executed: decisions, predicates and selectors are never called.
  */
 export declare function toGraph<TInput, O extends string, TContext>(decision: Decision<TInput, O, TContext>): RuleGraph;
 /**
@@ -2625,6 +2644,12 @@ export declare function toGraph<TInput, O extends string, TContext>(decision: De
 export declare const hasContext: <T>(ctx: T | undefined) => ctx is T;
 /**
  * Creates a rule that requires specific context to be present.
+ *
+ * ## Caveats
+ *
+ * - Fails immediately if context check fails
+ * - Provides type safety for context requirements
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error
  * @template TContext - The base context type
@@ -2639,9 +2664,6 @@ export declare const hasContext: <T>(ctx: T | undefined) => ctx is T;
  *   (input, context: AdminContext) => { ... },
  *   (ctx): ctx is AdminContext => ctx?.role === "admin"
  * );
- * @caveats
- * - Fails immediately if context check fails
- * - Provides type safety for context requirements
  */
 export declare const requireContextRule: <TInput, TError, TContext, TRequiredContext extends TContext>(error: TError, rule: (input: TInput, context: TRequiredContext) => Promise<RuleResult<TError>> | RuleResult<TError>, contextCheck?: (context: TContext | undefined) => context is TRequiredContext) => Rule<TInput, TError, TContext>;
 /**
@@ -2660,6 +2682,14 @@ await userRule("action", { userId: "admin" }); // passes
  */
 /**
  * Creates a rule that loads context lazily before execution.
+ *
+ * ## Caveats
+ *
+ * - Context loading failures, and throws or rejections from the rule, become
+ *   caught failures. The \`error\` is the thrown \`Error\`'s message, or \`"Context
+ *   loading failed"\` for any other value, and \`caughtCause\` is the thrown value
+ * - The loader is called for every rule execution
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error
  * @template TContext - The type of the context object
@@ -2671,10 +2701,6 @@ await userRule("action", { userId: "admin" }); // passes
  *   async (userId) => await loadUserContext(userId),
  *   validateUser
  * );
- * @caveats
- * - Context loading failures, and throws or rejections from the rule, become
- *   caught failures: the message as \`error\`, the thrown value as \`caughtCause\`
- * - The loader is called for every rule execution
  */
 export declare const withLazyContext: <TInput, TError, TContext>(loader: (input: TInput) => Promise<TContext> | TContext, rule: Rule<TInput, TError, TContext>) => Rule<TInput, TError>;
 /**
@@ -2723,24 +2749,28 @@ type MermaidOptions = {
  * Draws every node kind. Timeout, retry and memoize show as badges on the
  * wrapped rule; debug, tap and mapError only with \`verbose\`.
  *
+ * ## Caveats
+ *
+ * - Nothing is executed: rules, predicates and accessors are never called.
+ * - Anonymous functions print as \`rule #n\`; use \`named\` for a real name.
+ * - \`failEdges\` defaults to \`false\`; pass \`true\` for dotted edges to \`failed\`.
+ *
  * @example
  * const text = toMermaid(pipeRules([hasItems, withinLimit]), {
  *   direction: "LR",
  *   failEdges: true,
  * });
- * @caveats
- * - Nothing is executed: rules, predicates and accessors are never called.
- * - Anonymous functions print as \`rule #n\`; use \`named\` for a real name.
- * - \`failEdges\` defaults to \`false\`; pass \`true\` for dotted edges to \`failed\`.
  */
 export declare function toMermaid<TInput, TError, TContext>(rule: Rule<TInput, TError, TContext>, options?: MermaidOptions): string;
 /**
  * Renders a decision as Mermaid flowchart source, without running it.
  *
+ * ## Caveats
+ *
+ * - Nothing is executed: decisions, predicates and selectors are never called.
+ *
  * @example
  * const text = toMermaid(credit.ifElse(isHighRisk, declined, approved));
- * @caveats
- * - Nothing is executed: decisions, predicates and selectors are never called.
  */
 export declare function toMermaid<TInput, O extends string, TContext>(decision: Decision<TInput, O, TContext>, options?: MermaidOptions): string;
 export type { MermaidOptions };
@@ -2763,24 +2793,28 @@ type MermaidOptions = {
  * Draws every node kind. Timeout, retry and memoize show as badges on the
  * wrapped rule; debug, tap and mapError only with \`verbose\`.
  *
+ * ## Caveats
+ *
+ * - Nothing is executed: rules, predicates and accessors are never called.
+ * - Anonymous functions print as \`rule #n\`; use \`named\` for a real name.
+ * - \`failEdges\` defaults to \`false\`; pass \`true\` for dotted edges to \`failed\`.
+ *
  * @example
  * const text = toMermaid(pipeRules([hasItems, withinLimit]), {
  *   direction: "LR",
  *   failEdges: true,
  * });
- * @caveats
- * - Nothing is executed: rules, predicates and accessors are never called.
- * - Anonymous functions print as \`rule #n\`; use \`named\` for a real name.
- * - \`failEdges\` defaults to \`false\`; pass \`true\` for dotted edges to \`failed\`.
  */
 export declare function toMermaid<TInput, TError, TContext>(rule: Rule<TInput, TError, TContext>, options?: MermaidOptions): string;
 /**
  * Renders a decision as Mermaid flowchart source, without running it.
  *
+ * ## Caveats
+ *
+ * - Nothing is executed: decisions, predicates and selectors are never called.
+ *
  * @example
  * const text = toMermaid(credit.ifElse(isHighRisk, declined, approved));
- * @caveats
- * - Nothing is executed: decisions, predicates and selectors are never called.
  */
 export declare function toMermaid<TInput, O extends string, TContext>(decision: Decision<TInput, O, TContext>, options?: MermaidOptions): string;
 export type { MermaidOptions };

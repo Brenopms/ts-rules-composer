@@ -3,6 +3,12 @@ import { fail } from "../result";
 
 /**
  * Creates a rule that requires specific context to be present.
+ *
+ * ## Caveats
+ *
+ * - Fails immediately if context check fails
+ * - Provides type safety for context requirements
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error
  * @template TContext - The base context type
@@ -17,9 +23,6 @@ import { fail } from "../result";
  *   (input, context: AdminContext) => { ... },
  *   (ctx): ctx is AdminContext => ctx?.role === "admin"
  * );
- * @caveats
- * - Fails immediately if context check fails
- * - Provides type safety for context requirements
  */
 export const requireContextRule = <
   TInput,

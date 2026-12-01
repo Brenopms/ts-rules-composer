@@ -239,12 +239,14 @@ const readLabel = (fn: Fn) => {
  * Rules built with this package's combinators are described structurally; any
  * other function (including your own wrappers) is a single leaf rule.
  *
+ * ## Caveats
+ *
+ * - Nothing is executed: rules, predicates and accessors are never called.
+ * - Anonymous functions are labelled `rule #n`; use `named` for a real name.
+ *
  * @example
  * const graph = toGraph(pipeRules([hasItems, withinLimit]));
  * // { version: 2, root: { kind: "sequence", steps: [...] } }
- * @caveats
- * - Nothing is executed: rules, predicates and accessors are never called.
- * - Anonymous functions are labelled `rule #n`; use `named` for a real name.
  */
 export function toGraph<TInput, TError, TContext>(
   rule: Rule<TInput, TError, TContext>,
@@ -252,10 +254,12 @@ export function toGraph<TInput, TError, TContext>(
 /**
  * Describes a decision as a JSON-serializable graph, without running it.
  *
+ * ## Caveats
+ *
+ * - Nothing is executed: decisions, predicates and selectors are never called.
+ *
  * @example
  * const graph = toGraph(credit.ifElse(isHighRisk, declined, approved));
- * @caveats
- * - Nothing is executed: decisions, predicates and selectors are never called.
  */
 export function toGraph<TInput, O extends string, TContext>(
   decision: Decision<TInput, O, TContext>,

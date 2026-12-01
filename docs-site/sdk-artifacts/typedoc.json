@@ -8689,7 +8689,7 @@
 									},
 									{
 										"kind": "text",
-										"text": ". Behavior is unchanged: the returned function\nforwards its arguments and result as-is, and the function you pass in is\nnot modified."
+										"text": ". Behavior is unchanged: the returned function\nforwards its arguments and result as-is, and the function you pass in is\nnot modified.\n\n## Caveats\n\n- A named rule is described as a single box, even if it was built from\n  combinators. Use that to collapse a sub-pipeline in a diagram.\n- The wrapper adds one function call per invocation."
 									}
 								],
 								"blockTags": [
@@ -8699,15 +8699,6 @@
 											{
 												"kind": "code",
 												"text": "```ts\nconst adult = named(\"Is adult\", (user: User) => user.age >= 18);\nconst minAge = (years: number) =>\n  named(`Min age ${years}`, ageRule(years), { params: { years } });\n```"
-											}
-										]
-									},
-									{
-										"tag": "@caveats",
-										"content": [
-											{
-												"kind": "text",
-												"text": "- A named rule is described as a single box, even if it was built from\n  combinators. Use that to collapse a sub-pipeline in a diagram.\n- The wrapper adds one function call per invocation."
 											}
 										]
 									}
@@ -13744,7 +13735,7 @@
 								"summary": [
 									{
 										"kind": "text",
-										"text": "Creates a rule that requires specific context to be present."
+										"text": "Creates a rule that requires specific context to be present.\n\n## Caveats\n\n- Fails immediately if context check fails\n- Provides type safety for context requirements"
 									}
 								],
 								"blockTags": [
@@ -13763,15 +13754,6 @@
 											{
 												"kind": "code",
 												"text": "```ts\nconst adminRule = requireContextRule(\n  \"Admin context required\",\n  (input, context: AdminContext) => { ... },\n  (ctx): ctx is AdminContext => ctx?.role === \"admin\"\n);\n```"
-											}
-										]
-									},
-									{
-										"tag": "@caveats",
-										"content": [
-											{
-												"kind": "text",
-												"text": "- Fails immediately if context check fails\n- Provides type safety for context requirements"
 											}
 										]
 									}
@@ -14317,7 +14299,23 @@
 								"summary": [
 									{
 										"kind": "text",
-										"text": "Describes a rule as a JSON-serializable graph, without running it.\n\nRules built with this package's combinators are described structurally; any\nother function (including your own wrappers) is a single leaf rule."
+										"text": "Describes a rule as a JSON-serializable graph, without running it.\n\nRules built with this package's combinators are described structurally; any\nother function (including your own wrappers) is a single leaf rule.\n\n## Caveats\n\n- Nothing is executed: rules, predicates and accessors are never called.\n- Anonymous functions are labelled "
+									},
+									{
+										"kind": "code",
+										"text": "`rule #n`"
+									},
+									{
+										"kind": "text",
+										"text": "; use "
+									},
+									{
+										"kind": "code",
+										"text": "`named`"
+									},
+									{
+										"kind": "text",
+										"text": " for a real name."
 									}
 								],
 								"blockTags": [
@@ -14327,31 +14325,6 @@
 											{
 												"kind": "code",
 												"text": "```ts\nconst graph = toGraph(pipeRules([hasItems, withinLimit]));\n// { version: 2, root: { kind: \"sequence\", steps: [...] } }\n```"
-											}
-										]
-									},
-									{
-										"tag": "@caveats",
-										"content": [
-											{
-												"kind": "text",
-												"text": "- Nothing is executed: rules, predicates and accessors are never called.\n- Anonymous functions are labelled "
-											},
-											{
-												"kind": "code",
-												"text": "`rule #n`"
-											},
-											{
-												"kind": "text",
-												"text": "; use "
-											},
-											{
-												"kind": "code",
-												"text": "`named`"
-											},
-											{
-												"kind": "text",
-												"text": " for a real name."
 											}
 										]
 									}
@@ -14435,7 +14408,7 @@
 								"summary": [
 									{
 										"kind": "text",
-										"text": "Describes a decision as a JSON-serializable graph, without running it."
+										"text": "Describes a decision as a JSON-serializable graph, without running it.\n\n## Caveats\n\n- Nothing is executed: decisions, predicates and selectors are never called."
 									}
 								],
 								"blockTags": [
@@ -14445,15 +14418,6 @@
 											{
 												"kind": "code",
 												"text": "```ts\nconst graph = toGraph(credit.ifElse(isHighRisk, declined, approved));\n```"
-											}
-										]
-									},
-									{
-										"tag": "@caveats",
-										"content": [
-											{
-												"kind": "text",
-												"text": "- Nothing is executed: decisions, predicates and selectors are never called."
 											}
 										]
 									}
@@ -16032,7 +15996,39 @@
 								"summary": [
 									{
 										"kind": "text",
-										"text": "Creates a rule that loads context lazily before execution."
+										"text": "Creates a rule that loads context lazily before execution.\n\n## Caveats\n\n- Context loading failures, and throws or rejections from the rule, become\n  caught failures. The "
+									},
+									{
+										"kind": "code",
+										"text": "`error`"
+									},
+									{
+										"kind": "text",
+										"text": " is the thrown "
+									},
+									{
+										"kind": "code",
+										"text": "`Error`"
+									},
+									{
+										"kind": "text",
+										"text": "'s message, or "
+									},
+									{
+										"kind": "code",
+										"text": "`\"Context\n  loading failed\"`"
+									},
+									{
+										"kind": "text",
+										"text": " for any other value, and "
+									},
+									{
+										"kind": "code",
+										"text": "`caughtCause`"
+									},
+									{
+										"kind": "text",
+										"text": " is the thrown value\n- The loader is called for every rule execution"
 									}
 								],
 								"blockTags": [
@@ -16051,31 +16047,6 @@
 											{
 												"kind": "code",
 												"text": "```ts\nconst rule = withLazyContext(\n  async (userId) => await loadUserContext(userId),\n  validateUser\n);\n```"
-											}
-										]
-									},
-									{
-										"tag": "@caveats",
-										"content": [
-											{
-												"kind": "text",
-												"text": "- Context loading failures, and throws or rejections from the rule, become\n  caught failures: the message as "
-											},
-											{
-												"kind": "code",
-												"text": "`error`"
-											},
-											{
-												"kind": "text",
-												"text": ", the thrown value as "
-											},
-											{
-												"kind": "code",
-												"text": "`caughtCause`"
-											},
-											{
-												"kind": "text",
-												"text": "\n- The loader is called for every rule execution"
 											}
 										]
 									}
@@ -19464,6 +19435,54 @@
 									},
 									{
 										"kind": "text",
+										"text": ".\n\n## Caveats\n\n- Nothing is executed: rules, predicates and accessors are never called.\n- Anonymous functions print as "
+									},
+									{
+										"kind": "code",
+										"text": "`rule #n`"
+									},
+									{
+										"kind": "text",
+										"text": "; use "
+									},
+									{
+										"kind": "code",
+										"text": "`named`"
+									},
+									{
+										"kind": "text",
+										"text": " for a real name.\n- "
+									},
+									{
+										"kind": "code",
+										"text": "`failEdges`"
+									},
+									{
+										"kind": "text",
+										"text": " defaults to "
+									},
+									{
+										"kind": "code",
+										"text": "`false`"
+									},
+									{
+										"kind": "text",
+										"text": "; pass "
+									},
+									{
+										"kind": "code",
+										"text": "`true`"
+									},
+									{
+										"kind": "text",
+										"text": " for dotted edges to "
+									},
+									{
+										"kind": "code",
+										"text": "`failed`"
+									},
+									{
+										"kind": "text",
 										"text": "."
 									}
 								],
@@ -19474,63 +19493,6 @@
 											{
 												"kind": "code",
 												"text": "```ts\nconst text = toMermaid(pipeRules([hasItems, withinLimit]), {\n  direction: \"LR\",\n  failEdges: true,\n});\n```"
-											}
-										]
-									},
-									{
-										"tag": "@caveats",
-										"content": [
-											{
-												"kind": "text",
-												"text": "- Nothing is executed: rules, predicates and accessors are never called.\n- Anonymous functions print as "
-											},
-											{
-												"kind": "code",
-												"text": "`rule #n`"
-											},
-											{
-												"kind": "text",
-												"text": "; use "
-											},
-											{
-												"kind": "code",
-												"text": "`named`"
-											},
-											{
-												"kind": "text",
-												"text": " for a real name.\n- "
-											},
-											{
-												"kind": "code",
-												"text": "`failEdges`"
-											},
-											{
-												"kind": "text",
-												"text": " defaults to "
-											},
-											{
-												"kind": "code",
-												"text": "`false`"
-											},
-											{
-												"kind": "text",
-												"text": "; pass "
-											},
-											{
-												"kind": "code",
-												"text": "`true`"
-											},
-											{
-												"kind": "text",
-												"text": " for dotted edges to "
-											},
-											{
-												"kind": "code",
-												"text": "`failed`"
-											},
-											{
-												"kind": "text",
-												"text": "."
 											}
 										]
 									}
@@ -19627,7 +19589,7 @@
 								"summary": [
 									{
 										"kind": "text",
-										"text": "Renders a decision as Mermaid flowchart source, without running it."
+										"text": "Renders a decision as Mermaid flowchart source, without running it.\n\n## Caveats\n\n- Nothing is executed: decisions, predicates and selectors are never called."
 									}
 								],
 								"blockTags": [
@@ -19637,15 +19599,6 @@
 											{
 												"kind": "code",
 												"text": "```ts\nconst text = toMermaid(credit.ifElse(isHighRisk, declined, approved));\n```"
-											}
-										]
-									},
-									{
-										"tag": "@caveats",
-										"content": [
-											{
-												"kind": "text",
-												"text": "- Nothing is executed: decisions, predicates and selectors are never called."
 											}
 										]
 									}

@@ -12,14 +12,16 @@ const decisionOf = (fn: Fn) => {
  * forwards its arguments and result as-is, and the function you pass in is
  * not modified.
  *
+ * ## Caveats
+ *
+ * - A named rule is described as a single box, even if it was built from
+ *   combinators. Use that to collapse a sub-pipeline in a diagram.
+ * - The wrapper adds one function call per invocation.
+ *
  * @example
  * const adult = named("Is adult", (user: User) => user.age >= 18);
  * const minAge = (years: number) =>
  *   named(`Min age ${years}`, ageRule(years), { params: { years } });
- * @caveats
- * - A named rule is described as a single box, even if it was built from
- *   combinators. Use that to collapse a sub-pipeline in a diagram.
- * - The wrapper adds one function call per invocation.
  */
 export const named = <F extends Fn>(
   name: string,
