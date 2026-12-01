@@ -3,27 +3,27 @@ import type { DebugOptions, Rule } from "../../types";
 
 /**
  * Wraps a rule with debugging capabilities.
+ *
+ * ## Caveats
+ *
+ * - Debug callbacks are executed synchronously and may impact performance
+ * - Errors in callbacks will propagate and potentially mask rule errors
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error
  * @template TContext - The type of the context object
  * @param rule - The rule to wrap with debug capabilities
- * @param options - Debug configuration or simple name string
- * @param options.name - Name for the debug output
- * @param options.onStart - Callback when rule starts executing
- * @param options.onEnd - Callback when rule completes successfully
- * @param options.onError - Callback when rule throws an error
+ * @param options - Name and callbacks (see {@link DebugOptions}), or only the
+ *   name as a string
  * @returns A new rule with debug capabilities
  * @example
  * const rule = withDebug(expensiveValidation, {
  *   name: "Expensive Validation",
  *   onStart: (input) => console.log(`Starting with input: ${input}`),
- *   onEnd: (input, result, ctx, { duration }) => {
- *     console.log(`Completed in ${duration}ms`);
+ *   onEnd: (input, result, ctx, meta) => {
+ *     console.log(`Completed in ${meta?.duration}ms`);
  *   }
  * });
- * @caveats
- * - Debug callbacks are executed synchronously and may impact performance
- * - Errors in callbacks will propagate and potentially mask rule errors
  */
 export const withDebug = <TInput, TError, TContext>(
   rule: Rule<TInput, TError, TContext>,

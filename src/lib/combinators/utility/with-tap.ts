@@ -4,25 +4,24 @@ import type { Rule, RuleResult, RuleSafetyOptions } from "../../types";
 
 /**
  * Creates a rule wrapper that performs side effects without modifying the result.
+ *
+ * ## Caveats
+ *
+ * - Errors in the effect are caught and logged but don't affect rule execution
+ * - Doesn't modify the rule's result
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error (defaults to string)
  * @template TContext - The type of the context object (optional)
  * @param effect - Side effect function receiving input, result and context
- * @param options - Configuration for error handling safety
- * @param options.errorHandlingMode - Determines how errors are handled:
- *   - 'safe': (default) Converts thrown errors to validation failures
- *   - 'unsafe': Lets errors propagate (use only in performance-critical paths)
- * @param options.errorTransform - Custom transformation for caught errors
+ * @param options - Error handling; see {@link RuleSafetyOptions}
  * @returns A function that wraps a rule with the tap effect
  * @example
- * const withLogging = tap((input, result) => {
+ * const withLogging = withTap((input, result) => {
  *   console.log(`Validation result for ${input}:`, result);
  * });
  *
  * const rule = withLogging(validateInput);
- * @caveats
- * - Errors in the effect are caught and logged but don't affect rule execution
- * - Doesn't modify the rule's result
  */
 export const withTap = <TInput, TError = string, TContext = unknown>(
   effect: (

@@ -3,30 +3,29 @@ import type { Predicate, PredicateResult, PredicateSafe } from "../../types";
 
 /**
  * Wraps a predicate function with error handling and type safety.
+ *
+ * ## Caveats
+ *
+ * - Catches both synchronous throws and Promise rejections
+ * - Returns a failed result, with a `caughtCause`, when the predicate throws,
+ *   rejects or returns a non-boolean (including `null` and `undefined`)
+ * - The default transform returns a thrown object (including an `Error`)
+ *   unchanged, and turns any other thrown value into a string
+ * - If `errorTransform` throws while it handles a thrown value, the returned
+ *   promise rejects
+ *
  * @template TInput - The input type
  * @template TError - The error type (defaults to string)
  * @template TContext - The context type
  * @param predicate - The predicate function to wrap
  * @param errorTransform - Optional function to transform errors
- * @returns A safe predicate that never throws
+ * @returns A safe predicate that returns a failed result instead of throwing
  *
  * @example
  * const safePredicate = withSafePredicate(
  *   (input: string) => input.length > 5,
  *   (err) => `Predicate failed: ${String(err)}`
  * );
- *
- *  @caveats
- *  **Error Handling Behavior**:
- * - Will catch both synchronous throws and Promise rejections
- * - Errors in the errorTransform itself will propagate (not caught)
- * - The default transformer converts all errors to strings except Error objects
- *
- *  **Edge Cases**:
- * - Returns failed result for non-boolean returns (including null/undefined)
- * - Returns failed result for Promise<non-boolean> resolutions
- * - Returns failed result for Promise rejections (transformed via errorTransform)
- * - Returns failed result for thrown non-Error values (like `throw "string"`)
  */
 export const withSafePredicate = <TInput, TError = string, TContext = unknown>(
   predicate: Predicate<TInput, TContext>,

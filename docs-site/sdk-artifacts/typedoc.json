@@ -7707,7 +7707,7 @@
 								"summary": [
 									{
 										"kind": "text",
-										"text": "Injects a dependency into a rule creation function, returning a configured rule."
+										"text": "Injects a dependency into a rule creation function, returning a configured rule.\n\n## Caveats\n\n- The dependency is injected at rule creation time, not execution time\n- The execution context is forwarded to the configured rule"
 									}
 								],
 								"blockTags": [
@@ -7726,15 +7726,6 @@
 											{
 												"kind": "code",
 												"text": "```ts\nconst createDbRule = (db: Database) => (input: string) =>\n  db.exists(input) ? pass() : fail(\"Not found\");\n\nconst dbRule = inject(database, createDbRule);\n```"
-											}
-										]
-									},
-									{
-										"tag": "@caveats",
-										"content": [
-											{
-												"kind": "text",
-												"text": "- The dependency is injected at rule creation time, not execution time\n- The execution context is forwarded to the configured rule"
 											}
 										]
 									}
@@ -7958,7 +7949,23 @@
 								"summary": [
 									{
 										"kind": "text",
-										"text": "Transforms the error of a rule using a mapping function."
+										"text": "Transforms the error of a rule using a mapping function.\n\n## Caveats\n\n- The context type of the wrapped rule is preserved and forwarded to it\n- Only transforms failed results, passes successful results through unchanged\n- The transform function is not called for successful results\n- A caught failure (one carrying "
+									},
+									{
+										"kind": "code",
+										"text": "`caughtCause`"
+									},
+									{
+										"kind": "text",
+										"text": ") keeps its cause by identity;\n  only its "
+									},
+									{
+										"kind": "code",
+										"text": "`error`"
+									},
+									{
+										"kind": "text",
+										"text": " payload is transformed"
 									}
 								],
 								"blockTags": [
@@ -7977,31 +7984,6 @@
 											{
 												"kind": "code",
 												"text": "```ts\nconst rule = mapError(\n  validateEmail,\n  (error) => `Validation failed: ${error}`\n);\n\n// Can also change error types:\nconst numericErrorRule = mapError(\n  stringErrorRule,\n  (error) => error.length // Convert string error to number\n);\n```"
-											}
-										]
-									},
-									{
-										"tag": "@caveats",
-										"content": [
-											{
-												"kind": "text",
-												"text": "- The context type of the wrapped rule is preserved and forwarded to it\n- Only transforms failed results, passes successful results through unchanged\n- The transform function is not called for successful results\n- A caught failure (one carrying "
-											},
-											{
-												"kind": "code",
-												"text": "`caughtCause`"
-											},
-											{
-												"kind": "text",
-												"text": ") keeps its cause by identity;\n  only its "
-											},
-											{
-												"kind": "code",
-												"text": "`error`"
-											},
-											{
-												"kind": "text",
-												"text": " payload is transformed"
 											}
 										]
 									}
@@ -14841,7 +14823,39 @@
 								"summary": [
 									{
 										"kind": "text",
-										"text": "Creates a rule that extracts a value using a getter function and validates it."
+										"text": "Creates a rule that extracts a value using a getter function and validates it.\n\n## Caveats\n\n**Null/Undefined Handling**:\n\n- The getter function should handle optional properties (use optional chaining)\n- If getter returns undefined and no default is provided, the rule fails with\n  the string "
+									},
+									{
+										"kind": "code",
+										"text": "`\"Missing required value\"`"
+									},
+									{
+										"kind": "text",
+										"text": "\n- "
+									},
+									{
+										"kind": "code",
+										"text": "`null`"
+									},
+									{
+										"kind": "text",
+										"text": " is not replaced by the default: the rule receives it\n\n**Type Safety**:\n\n- The rule must accept the getter's return type without "
+									},
+									{
+										"kind": "code",
+										"text": "`undefined`"
+									},
+									{
+										"kind": "text",
+										"text": "\n- "
+									},
+									{
+										"kind": "code",
+										"text": "`defaultValue`"
+									},
+									{
+										"kind": "text",
+										"text": " must be assignable to that same type\n\n**Default Values**:\n\n- Defaults are applied before rule execution (the rule sees the default value)"
 									}
 								],
 								"blockTags": [
@@ -14860,15 +14874,6 @@
 											{
 												"kind": "code",
 												"text": "```ts\nconst validateName = validateField(\n  (user: User) => user.profile.name,\n  (name) => name.length > 3 ? pass() : fail('Name too short')\n);\n\nconst validateAge = validateField(\n  (user: User) => user.age,\n  (age) => age >= 18 ? pass() : fail('Must be adult'),\n  18 // default value\n);\n```"
-											}
-										]
-									},
-									{
-										"tag": "@caveats",
-										"content": [
-											{
-												"kind": "text",
-												"text": "**Null/Undefined Handling**:\n   - The getter function should handle optional properties (use optional chaining)\n   - If getter returns undefined and no default is provided, the rule will fail\n\n **Type Safety**:\n   - The rule's input type must match the getter's return type exactly\n   - No automatic type narrowing (e.g., string | undefined won't become string even with default)\n\n **Default Values**:\n   - Defaults are applied before rule execution (the rule sees the default value)\n   - Default values aren't type-checked against potentially undefined returns"
 											}
 										]
 									}
@@ -15091,7 +15096,13 @@
 										"summary": [
 											{
 												"kind": "text",
-												"text": "Configuration for error handling safety"
+												"text": "Error handling; see "
+											},
+											{
+												"kind": "inline-tag",
+												"tag": "@link",
+												"text": "RuleSafetyOptions",
+												"target": 698
 											}
 										]
 									},
@@ -15108,21 +15119,7 @@
 											}
 										],
 										"name": "RuleSafetyOptions",
-										"package": "ts-rules-composer",
-										"highlightedProperties": {
-											"errorHandlingMode": [
-												{
-													"kind": "text",
-													"text": "Determines how errors are handled:\n  - 'safe': (default) Converts thrown errors to validation failures\n  - 'unsafe': Lets errors propagate (use only in performance-critical paths)"
-												}
-											],
-											"errorTransform": [
-												{
-													"kind": "text",
-													"text": "Custom transformation for caught errors"
-												}
-											]
-										}
+										"package": "ts-rules-composer"
 									}
 								}
 							],
@@ -15442,7 +15439,7 @@
 								"summary": [
 									{
 										"kind": "text",
-										"text": "Wraps a rule with debugging capabilities."
+										"text": "Wraps a rule with debugging capabilities.\n\n## Caveats\n\n- Debug callbacks are executed synchronously and may impact performance\n- Errors in callbacks will propagate and potentially mask rule errors"
 									}
 								],
 								"blockTags": [
@@ -15460,16 +15457,7 @@
 										"content": [
 											{
 												"kind": "code",
-												"text": "```ts\nconst rule = withDebug(expensiveValidation, {\n  name: \"Expensive Validation\",\n  onStart: (input) => console.log(`Starting with input: ${input}`),\n  onEnd: (input, result, ctx, { duration }) => {\n    console.log(`Completed in ${duration}ms`);\n  }\n});\n```"
-											}
-										]
-									},
-									{
-										"tag": "@caveats",
-										"content": [
-											{
-												"kind": "text",
-												"text": "- Debug callbacks are executed synchronously and may impact performance\n- Errors in callbacks will propagate and potentially mask rule errors"
+												"text": "```ts\nconst rule = withDebug(expensiveValidation, {\n  name: \"Expensive Validation\",\n  onStart: (input) => console.log(`Starting with input: ${input}`),\n  onEnd: (input, result, ctx, meta) => {\n    console.log(`Completed in ${meta?.duration}ms`);\n  }\n});\n```"
 											}
 										]
 									}
@@ -15577,7 +15565,17 @@
 										"summary": [
 											{
 												"kind": "text",
-												"text": "Debug configuration or simple name string"
+												"text": "Name and callbacks (see "
+											},
+											{
+												"kind": "inline-tag",
+												"tag": "@link",
+												"text": "DebugOptions",
+												"target": 606
+											},
+											{
+												"kind": "text",
+												"text": "), or only the\n  name as a string"
 											}
 										]
 									},
@@ -15615,33 +15613,7 @@
 													}
 												],
 												"name": "DebugOptions",
-												"package": "ts-rules-composer",
-												"highlightedProperties": {
-													"name": [
-														{
-															"kind": "text",
-															"text": "Name for the debug output"
-														}
-													],
-													"onStart": [
-														{
-															"kind": "text",
-															"text": "Callback when rule starts executing"
-														}
-													],
-													"onEnd": [
-														{
-															"kind": "text",
-															"text": "Callback when rule completes successfully"
-														}
-													],
-													"onError": [
-														{
-															"kind": "text",
-															"text": "Callback when rule throws an error"
-														}
-													]
-												}
+												"package": "ts-rules-composer"
 											}
 										]
 									}
@@ -16325,7 +16297,47 @@
 								"summary": [
 									{
 										"kind": "text",
-										"text": "Creates a memoized version of a rule that caches results based on input keys."
+										"text": "Creates a memoized version of a rule that caches results based on input keys.\n\n## Caveats\n\n- The cache key is exactly what "
+									},
+									{
+										"kind": "code",
+										"text": "`keyFn`"
+									},
+									{
+										"kind": "text",
+										"text": " returns: a key that ignores context\n  shares entries across contexts, so a result cached for one user can be served\n  to another. Key by context whenever the result depends on it\n- Build keys unambiguously: joining values with a separator ("
+									},
+									{
+										"kind": "code",
+										"text": "`${a}:${b}`"
+									},
+									{
+										"kind": "text",
+										"text": ") can make\n  different callers produce the same key; serialize them ("
+									},
+									{
+										"kind": "code",
+										"text": "`JSON.stringify([a, b])`"
+									},
+									{
+										"kind": "text",
+										"text": ")\n- Cache cleanup happens during rule execution\n- Rejected promises and caught failures (results carrying "
+									},
+									{
+										"kind": "code",
+										"text": "`caughtCause`"
+									},
+									{
+										"kind": "text",
+										"text": ", i.e.\n  outages) are evicted once they settle, so the next call recomputes; callers\n  already waiting still get them. Business failures are cached like passes\n- Cached results, passes and business failures alike, expire after "
+									},
+									{
+										"kind": "code",
+										"text": "`ttl`"
+									},
+									{
+										"kind": "text",
+										"text": "\n- Each call to withMemoize creates its own cache; it is not shared across memoized rules\n- Entries are evicted oldest-inserted first (FIFO) once maxSize is reached; hits do not refresh recency"
 									}
 								],
 								"blockTags": [
@@ -16344,47 +16356,6 @@
 											{
 												"kind": "code",
 												"text": "```ts\nconst memoizedRule = withMemoize(\n  expensiveValidationRule,\n  (input) => input.id,\n  { ttl: 60000, maxSize: 100 }\n);\n\n// verdict depends on who is asking: key by context too\nconst perUser = withMemoize(\n  permissionRule,\n  (input, context) => JSON.stringify([context?.userId, input.id])\n);\n```"
-											}
-										]
-									},
-									{
-										"tag": "@caveats",
-										"content": [
-											{
-												"kind": "text",
-												"text": "- The cache key is exactly what "
-											},
-											{
-												"kind": "code",
-												"text": "`keyFn`"
-											},
-											{
-												"kind": "text",
-												"text": " returns: a key that ignores context\n  shares entries across contexts, so a result cached for one user can be served\n  to another. Key by context whenever the result depends on it\n- Build keys unambiguously: joining values with a separator ("
-											},
-											{
-												"kind": "code",
-												"text": "`${a}:${b}`"
-											},
-											{
-												"kind": "text",
-												"text": ") can make\n  different callers produce the same key; serialize them ("
-											},
-											{
-												"kind": "code",
-												"text": "`JSON.stringify([a, b])`"
-											},
-											{
-												"kind": "text",
-												"text": ")\n- Cache cleanup happens during rule execution\n- Rejected promises and caught failures (results carrying "
-											},
-											{
-												"kind": "code",
-												"text": "`caughtCause`"
-											},
-											{
-												"kind": "text",
-												"text": ", i.e.\n  outages) are evicted once they settle, so the next call recomputes; callers\n  already waiting still get them. Business failures are cached like passes\n- Successful results obey TTL rules\n- Each call to withMemoize creates its own cache; it is not shared across memoized rules\n- Entries are evicted oldest-inserted first (FIFO) once maxSize is reached; hits do not refresh recency"
 											}
 										]
 									}
@@ -16570,7 +16541,33 @@
 										"summary": [
 											{
 												"kind": "text",
-												"text": "Memoization and safety options"
+												"text": "Error handling (see "
+											},
+											{
+												"kind": "inline-tag",
+												"tag": "@link",
+												"text": "RuleSafetyOptions",
+												"target": 698
+											},
+											{
+												"kind": "text",
+												"text": "), plus\n  "
+											},
+											{
+												"kind": "code",
+												"text": "`ttl`"
+											},
+											{
+												"kind": "text",
+												"text": ", how long a result stays cached in milliseconds, and "
+											},
+											{
+												"kind": "code",
+												"text": "`maxSize`"
+											},
+											{
+												"kind": "text",
+												"text": ", the\n  entry limit"
 											}
 										]
 									},
@@ -16598,7 +16595,15 @@
 																"summary": [
 																	{
 																		"kind": "text",
-																		"text": "Maximum number of entries to keep in cache"
+																		"text": "Entry limit. The oldest inserted entry is evicted first. Without it, or\nwith "
+																	},
+																	{
+																		"kind": "code",
+																		"text": "`0`"
+																	},
+																	{
+																		"kind": "text",
+																		"text": ", the cache has no limit."
 																	}
 																]
 															},
@@ -16619,7 +16624,15 @@
 																"summary": [
 																	{
 																		"kind": "text",
-																		"text": "Time-to-live for cache entries in milliseconds"
+																		"text": "How long a cached result stays valid, in milliseconds. Without it, or\nwith "
+																	},
+																	{
+																		"kind": "code",
+																		"text": "`0`"
+																	},
+																	{
+																		"kind": "text",
+																		"text": ", entries do not expire."
 																	}
 																]
 															},
@@ -16653,21 +16666,7 @@
 													}
 												],
 												"name": "RuleSafetyOptions",
-												"package": "ts-rules-composer",
-												"highlightedProperties": {
-													"errorHandlingMode": [
-														{
-															"kind": "text",
-															"text": "Determines how errors are handled:\n  - 'safe': (default) Converts thrown errors to validation failures\n  - 'unsafe': Lets errors propagate (use only in performance-critical paths)"
-														}
-													],
-													"errorTransform": [
-														{
-															"kind": "text",
-															"text": "Custom transformation for caught errors"
-														}
-													]
-												}
+												"package": "ts-rules-composer"
 											}
 										]
 									},
@@ -16723,7 +16722,119 @@
 								"summary": [
 									{
 										"kind": "text",
-										"text": "Wraps a rule with retry logic for handling transient failures."
+										"text": "Wraps a rule with retry logic for handling transient failures.\n\n## Caveats\n\n- Retries both failed RuleResults and thrown exceptions by default\n- A business failure ("
+									},
+									{
+										"kind": "code",
+										"text": "`fail(...)`"
+									},
+									{
+										"kind": "text",
+										"text": ") is a deliberate decision, not a transient\n  fault: do not retry policy decisions. Use "
+									},
+									{
+										"kind": "code",
+										"text": "`retryOn: \"thrown\"`"
+									},
+									{
+										"kind": "text",
+										"text": " for guardrails\n  and other rules where a \"no\" must stay a \"no\"\n- "
+									},
+									{
+										"kind": "code",
+										"text": "`\"thrown\"`"
+									},
+									{
+										"kind": "text",
+										"text": " covers exceptions and caught failures (results carrying\n  "
+									},
+									{
+										"kind": "code",
+										"text": "`caughtCause`"
+									},
+									{
+										"kind": "text",
+										"text": ", i.e. outages); "
+									},
+									{
+										"kind": "code",
+										"text": "`shouldRetry`"
+									},
+									{
+										"kind": "text",
+										"text": " then receives the thrown value\n  or the "
+									},
+									{
+										"kind": "code",
+										"text": "`caughtCause`"
+									},
+									{
+										"kind": "text",
+										"text": ". Business failures are "
+									},
+									{
+										"kind": "code",
+										"text": "`\"failed\"`"
+									},
+									{
+										"kind": "text",
+										"text": " and pass their "
+									},
+									{
+										"kind": "code",
+										"text": "`error`"
+									},
+									{
+										"kind": "text",
+										"text": "\n- A failure excluded by "
+									},
+									{
+										"kind": "code",
+										"text": "`retryOn`"
+									},
+									{
+										"kind": "text",
+										"text": " is returned immediately (a thrown exception\n  becomes a caught failure carrying the thrown value)\n- "
+									},
+									{
+										"kind": "code",
+										"text": "`retryOn`"
+									},
+									{
+										"kind": "text",
+										"text": " and "
+									},
+									{
+										"kind": "code",
+										"text": "`shouldRetry`"
+									},
+									{
+										"kind": "text",
+										"text": " compose: an attempt is retried only if both allow it\n- By default the final error is \"MAX_RETRIES_EXCEEDED\" if all attempts fail,\n  which hides why the rule failed; use "
+									},
+									{
+										"kind": "code",
+										"text": "`onExhausted: \"last-error\"`"
+									},
+									{
+										"kind": "text",
+										"text": " to keep it\n- With \"last-error\" the final error may be a thrown value, as with "
+									},
+									{
+										"kind": "code",
+										"text": "`shouldRetry`"
+									},
+									{
+										"kind": "text",
+										"text": "\n- The final failure keeps the last attempt's "
+									},
+									{
+										"kind": "code",
+										"text": "`caughtCause`"
+									},
+									{
+										"kind": "text",
+										"text": " when that attempt\n  was thrown or caught"
 									}
 								],
 								"blockTags": [
@@ -16741,128 +16852,7 @@
 										"content": [
 											{
 												"kind": "code",
-												"text": "```ts\nconst rule = withRetry(apiCheckRule, {\n  attempts: 5,\n  delayMs: 500,\n  shouldRetry: (error) => error.statusCode === 503,\n  onExhausted: \"last-error\"\n});\n```"
-											}
-										]
-									},
-									{
-										"tag": "@caveats",
-										"content": [
-											{
-												"kind": "text",
-												"text": "- Retries both failed RuleResults and thrown exceptions by default\n- A business failure ("
-											},
-											{
-												"kind": "code",
-												"text": "`fail(...)`"
-											},
-											{
-												"kind": "text",
-												"text": ") is a deliberate decision, not a transient\n  fault: do not retry policy decisions. Use "
-											},
-											{
-												"kind": "code",
-												"text": "`retryOn: \"thrown\"`"
-											},
-											{
-												"kind": "text",
-												"text": " for guardrails\n  and other rules where a \"no\" must stay a \"no\"\n- "
-											},
-											{
-												"kind": "code",
-												"text": "`\"thrown\"`"
-											},
-											{
-												"kind": "text",
-												"text": " covers exceptions and caught failures (results carrying\n  "
-											},
-											{
-												"kind": "code",
-												"text": "`caughtCause`"
-											},
-											{
-												"kind": "text",
-												"text": ", i.e. outages); "
-											},
-											{
-												"kind": "code",
-												"text": "`shouldRetry`"
-											},
-											{
-												"kind": "text",
-												"text": " then receives the thrown value\n  or the "
-											},
-											{
-												"kind": "code",
-												"text": "`caughtCause`"
-											},
-											{
-												"kind": "text",
-												"text": ". Business failures are "
-											},
-											{
-												"kind": "code",
-												"text": "`\"failed\"`"
-											},
-											{
-												"kind": "text",
-												"text": " and pass their "
-											},
-											{
-												"kind": "code",
-												"text": "`error`"
-											},
-											{
-												"kind": "text",
-												"text": "\n- A failure excluded by "
-											},
-											{
-												"kind": "code",
-												"text": "`retryOn`"
-											},
-											{
-												"kind": "text",
-												"text": " is returned immediately (a thrown exception\n  becomes a caught failure carrying the thrown value)\n- "
-											},
-											{
-												"kind": "code",
-												"text": "`retryOn`"
-											},
-											{
-												"kind": "text",
-												"text": " and "
-											},
-											{
-												"kind": "code",
-												"text": "`shouldRetry`"
-											},
-											{
-												"kind": "text",
-												"text": " compose: an attempt is retried only if both allow it\n- By default the final error is \"MAX_RETRIES_EXCEEDED\" if all attempts fail,\n  which hides why the rule failed; use "
-											},
-											{
-												"kind": "code",
-												"text": "`onExhausted: \"last-error\"`"
-											},
-											{
-												"kind": "text",
-												"text": " to keep it\n- With \"last-error\" the final error may be a thrown value, as with "
-											},
-											{
-												"kind": "code",
-												"text": "`shouldRetry`"
-											},
-											{
-												"kind": "text",
-												"text": "\n- The final failure keeps the last attempt's "
-											},
-											{
-												"kind": "code",
-												"text": "`caughtCause`"
-											},
-											{
-												"kind": "text",
-												"text": " when that attempt\n  was thrown or caught"
+												"text": "```ts\nconst rule = withRetry(apiCheckRule, {\n  attempts: 5,\n  delayMs: 500,\n  shouldRetry: (error) =>\n    (error as { statusCode?: number })?.statusCode === 503,\n  onExhausted: \"last-error\"\n});\n```"
 											}
 										]
 									}
@@ -16978,7 +16968,91 @@
 										"summary": [
 											{
 												"kind": "text",
-												"text": "Retry configuration"
+												"text": "Retry settings: "
+											},
+											{
+												"kind": "code",
+												"text": "`attempts`"
+											},
+											{
+												"kind": "text",
+												"text": " (default 3), "
+											},
+											{
+												"kind": "code",
+												"text": "`delayMs`"
+											},
+											{
+												"kind": "text",
+												"text": " (default\n  100), "
+											},
+											{
+												"kind": "code",
+												"text": "`retryStrategy`"
+											},
+											{
+												"kind": "text",
+												"text": ", "
+											},
+											{
+												"kind": "code",
+												"text": "`shouldRetry`"
+											},
+											{
+												"kind": "text",
+												"text": " and "
+											},
+											{
+												"kind": "code",
+												"text": "`retryOn`"
+											},
+											{
+												"kind": "text",
+												"text": " (default "
+											},
+											{
+												"kind": "code",
+												"text": "`\"both\"`"
+											},
+											{
+												"kind": "text",
+												"text": "), plus\n  "
+											},
+											{
+												"kind": "code",
+												"text": "`onExhausted`"
+											},
+											{
+												"kind": "text",
+												"text": ", what to return when every attempt fails. "
+											},
+											{
+												"kind": "code",
+												"text": "`\"max-retries\"`"
+											},
+											{
+												"kind": "text",
+												"text": "\n  (default) returns "
+											},
+											{
+												"kind": "code",
+												"text": "`\"MAX_RETRIES_EXCEEDED\"`"
+											},
+											{
+												"kind": "text",
+												"text": "; "
+											},
+											{
+												"kind": "code",
+												"text": "`\"last-error\"`"
+											},
+											{
+												"kind": "text",
+												"text": " returns the final\n  error unchanged and keeps the error type as "
+											},
+											{
+												"kind": "code",
+												"text": "`TError`"
 											}
 										]
 									},
@@ -17002,59 +17076,7 @@
 													}
 												],
 												"name": "WithRetryOptions",
-												"package": "ts-rules-composer",
-												"highlightedProperties": {
-													"attempts": [
-														{
-															"kind": "text",
-															"text": "Maximum number of attempts (default: 3)"
-														}
-													],
-													"delayMs": [
-														{
-															"kind": "text",
-															"text": "Delay between attempts in milliseconds (default: 100)"
-														}
-													],
-													"shouldRetry": [
-														{
-															"kind": "text",
-															"text": "Function to determine if a failure should be retried"
-														}
-													],
-													"retryOn": [
-														{
-															"kind": "text",
-															"text": "What to retry: \"failed\" (business failures), \"thrown\"\n  (exceptions and caught failures, i.e. results carrying "
-														},
-														{
-															"kind": "code",
-															"text": "`caughtCause`"
-														},
-														{
-															"kind": "text",
-															"text": "), or\n  \"both\" (default). Use "
-														},
-														{
-															"kind": "code",
-															"text": "`shouldRetry`"
-														},
-														{
-															"kind": "text",
-															"text": " to filter by cause"
-														}
-													],
-													"onExhausted": [
-														{
-															"kind": "text",
-															"text": "What to return when every attempt fails:\n  \"max-retries\" (default) returns \"MAX_RETRIES_EXCEEDED\"; \"last-error\"\n  returns the final error unchanged and keeps the error type as "
-														},
-														{
-															"kind": "code",
-															"text": "`TError`"
-														}
-													]
-												}
+												"package": "ts-rules-composer"
 											},
 											{
 												"type": "reflection",
@@ -17071,18 +17093,6 @@
 															"variant": "declaration",
 															"kind": 1024,
 															"flags": {},
-															"comment": {
-																"summary": [
-																	{
-																		"kind": "text",
-																		"text": "What to return when every attempt fails:\n  \"max-retries\" (default) returns \"MAX_RETRIES_EXCEEDED\"; \"last-error\"\n  returns the final error unchanged and keeps the error type as "
-																	},
-																	{
-																		"kind": "code",
-																		"text": "`TError`"
-																	}
-																]
-															},
 															"type": {
 																"type": "literal",
 																"value": "last-error"
@@ -17143,7 +17153,119 @@
 								"summary": [
 									{
 										"kind": "text",
-										"text": "Wraps a rule with retry logic for handling transient failures."
+										"text": "Wraps a rule with retry logic for handling transient failures.\n\n## Caveats\n\n- Retries both failed RuleResults and thrown exceptions by default\n- A business failure ("
+									},
+									{
+										"kind": "code",
+										"text": "`fail(...)`"
+									},
+									{
+										"kind": "text",
+										"text": ") is a deliberate decision, not a transient\n  fault: do not retry policy decisions. Use "
+									},
+									{
+										"kind": "code",
+										"text": "`retryOn: \"thrown\"`"
+									},
+									{
+										"kind": "text",
+										"text": " for guardrails\n  and other rules where a \"no\" must stay a \"no\"\n- "
+									},
+									{
+										"kind": "code",
+										"text": "`\"thrown\"`"
+									},
+									{
+										"kind": "text",
+										"text": " covers exceptions and caught failures (results carrying\n  "
+									},
+									{
+										"kind": "code",
+										"text": "`caughtCause`"
+									},
+									{
+										"kind": "text",
+										"text": ", i.e. outages); "
+									},
+									{
+										"kind": "code",
+										"text": "`shouldRetry`"
+									},
+									{
+										"kind": "text",
+										"text": " then receives the thrown value\n  or the "
+									},
+									{
+										"kind": "code",
+										"text": "`caughtCause`"
+									},
+									{
+										"kind": "text",
+										"text": ". Business failures are "
+									},
+									{
+										"kind": "code",
+										"text": "`\"failed\"`"
+									},
+									{
+										"kind": "text",
+										"text": " and pass their "
+									},
+									{
+										"kind": "code",
+										"text": "`error`"
+									},
+									{
+										"kind": "text",
+										"text": "\n- A failure excluded by "
+									},
+									{
+										"kind": "code",
+										"text": "`retryOn`"
+									},
+									{
+										"kind": "text",
+										"text": " is returned immediately (a thrown exception\n  becomes a caught failure carrying the thrown value)\n- "
+									},
+									{
+										"kind": "code",
+										"text": "`retryOn`"
+									},
+									{
+										"kind": "text",
+										"text": " and "
+									},
+									{
+										"kind": "code",
+										"text": "`shouldRetry`"
+									},
+									{
+										"kind": "text",
+										"text": " compose: an attempt is retried only if both allow it\n- By default the final error is \"MAX_RETRIES_EXCEEDED\" if all attempts fail,\n  which hides why the rule failed; use "
+									},
+									{
+										"kind": "code",
+										"text": "`onExhausted: \"last-error\"`"
+									},
+									{
+										"kind": "text",
+										"text": " to keep it\n- With \"last-error\" the final error may be a thrown value, as with "
+									},
+									{
+										"kind": "code",
+										"text": "`shouldRetry`"
+									},
+									{
+										"kind": "text",
+										"text": "\n- The final failure keeps the last attempt's "
+									},
+									{
+										"kind": "code",
+										"text": "`caughtCause`"
+									},
+									{
+										"kind": "text",
+										"text": " when that attempt\n  was thrown or caught"
 									}
 								],
 								"blockTags": [
@@ -17161,128 +17283,7 @@
 										"content": [
 											{
 												"kind": "code",
-												"text": "```ts\nconst rule = withRetry(apiCheckRule, {\n  attempts: 5,\n  delayMs: 500,\n  shouldRetry: (error) => error.statusCode === 503,\n  onExhausted: \"last-error\"\n});\n```"
-											}
-										]
-									},
-									{
-										"tag": "@caveats",
-										"content": [
-											{
-												"kind": "text",
-												"text": "- Retries both failed RuleResults and thrown exceptions by default\n- A business failure ("
-											},
-											{
-												"kind": "code",
-												"text": "`fail(...)`"
-											},
-											{
-												"kind": "text",
-												"text": ") is a deliberate decision, not a transient\n  fault: do not retry policy decisions. Use "
-											},
-											{
-												"kind": "code",
-												"text": "`retryOn: \"thrown\"`"
-											},
-											{
-												"kind": "text",
-												"text": " for guardrails\n  and other rules where a \"no\" must stay a \"no\"\n- "
-											},
-											{
-												"kind": "code",
-												"text": "`\"thrown\"`"
-											},
-											{
-												"kind": "text",
-												"text": " covers exceptions and caught failures (results carrying\n  "
-											},
-											{
-												"kind": "code",
-												"text": "`caughtCause`"
-											},
-											{
-												"kind": "text",
-												"text": ", i.e. outages); "
-											},
-											{
-												"kind": "code",
-												"text": "`shouldRetry`"
-											},
-											{
-												"kind": "text",
-												"text": " then receives the thrown value\n  or the "
-											},
-											{
-												"kind": "code",
-												"text": "`caughtCause`"
-											},
-											{
-												"kind": "text",
-												"text": ". Business failures are "
-											},
-											{
-												"kind": "code",
-												"text": "`\"failed\"`"
-											},
-											{
-												"kind": "text",
-												"text": " and pass their "
-											},
-											{
-												"kind": "code",
-												"text": "`error`"
-											},
-											{
-												"kind": "text",
-												"text": "\n- A failure excluded by "
-											},
-											{
-												"kind": "code",
-												"text": "`retryOn`"
-											},
-											{
-												"kind": "text",
-												"text": " is returned immediately (a thrown exception\n  becomes a caught failure carrying the thrown value)\n- "
-											},
-											{
-												"kind": "code",
-												"text": "`retryOn`"
-											},
-											{
-												"kind": "text",
-												"text": " and "
-											},
-											{
-												"kind": "code",
-												"text": "`shouldRetry`"
-											},
-											{
-												"kind": "text",
-												"text": " compose: an attempt is retried only if both allow it\n- By default the final error is \"MAX_RETRIES_EXCEEDED\" if all attempts fail,\n  which hides why the rule failed; use "
-											},
-											{
-												"kind": "code",
-												"text": "`onExhausted: \"last-error\"`"
-											},
-											{
-												"kind": "text",
-												"text": " to keep it\n- With \"last-error\" the final error may be a thrown value, as with "
-											},
-											{
-												"kind": "code",
-												"text": "`shouldRetry`"
-											},
-											{
-												"kind": "text",
-												"text": "\n- The final failure keeps the last attempt's "
-											},
-											{
-												"kind": "code",
-												"text": "`caughtCause`"
-											},
-											{
-												"kind": "text",
-												"text": " when that attempt\n  was thrown or caught"
+												"text": "```ts\nconst rule = withRetry(apiCheckRule, {\n  attempts: 5,\n  delayMs: 500,\n  shouldRetry: (error) =>\n    (error as { statusCode?: number })?.statusCode === 503,\n  onExhausted: \"last-error\"\n});\n```"
 											}
 										]
 									}
@@ -17400,7 +17401,91 @@
 										"summary": [
 											{
 												"kind": "text",
-												"text": "Retry configuration"
+												"text": "Retry settings: "
+											},
+											{
+												"kind": "code",
+												"text": "`attempts`"
+											},
+											{
+												"kind": "text",
+												"text": " (default 3), "
+											},
+											{
+												"kind": "code",
+												"text": "`delayMs`"
+											},
+											{
+												"kind": "text",
+												"text": " (default\n  100), "
+											},
+											{
+												"kind": "code",
+												"text": "`retryStrategy`"
+											},
+											{
+												"kind": "text",
+												"text": ", "
+											},
+											{
+												"kind": "code",
+												"text": "`shouldRetry`"
+											},
+											{
+												"kind": "text",
+												"text": " and "
+											},
+											{
+												"kind": "code",
+												"text": "`retryOn`"
+											},
+											{
+												"kind": "text",
+												"text": " (default "
+											},
+											{
+												"kind": "code",
+												"text": "`\"both\"`"
+											},
+											{
+												"kind": "text",
+												"text": "), plus\n  "
+											},
+											{
+												"kind": "code",
+												"text": "`onExhausted`"
+											},
+											{
+												"kind": "text",
+												"text": ", what to return when every attempt fails. "
+											},
+											{
+												"kind": "code",
+												"text": "`\"max-retries\"`"
+											},
+											{
+												"kind": "text",
+												"text": "\n  (default) returns "
+											},
+											{
+												"kind": "code",
+												"text": "`\"MAX_RETRIES_EXCEEDED\"`"
+											},
+											{
+												"kind": "text",
+												"text": "; "
+											},
+											{
+												"kind": "code",
+												"text": "`\"last-error\"`"
+											},
+											{
+												"kind": "text",
+												"text": " returns the final\n  error unchanged and keeps the error type as "
+											},
+											{
+												"kind": "code",
+												"text": "`TError`"
 											}
 										]
 									},
@@ -17424,59 +17509,7 @@
 													}
 												],
 												"name": "WithRetryOptions",
-												"package": "ts-rules-composer",
-												"highlightedProperties": {
-													"attempts": [
-														{
-															"kind": "text",
-															"text": "Maximum number of attempts (default: 3)"
-														}
-													],
-													"delayMs": [
-														{
-															"kind": "text",
-															"text": "Delay between attempts in milliseconds (default: 100)"
-														}
-													],
-													"shouldRetry": [
-														{
-															"kind": "text",
-															"text": "Function to determine if a failure should be retried"
-														}
-													],
-													"retryOn": [
-														{
-															"kind": "text",
-															"text": "What to retry: \"failed\" (business failures), \"thrown\"\n  (exceptions and caught failures, i.e. results carrying "
-														},
-														{
-															"kind": "code",
-															"text": "`caughtCause`"
-														},
-														{
-															"kind": "text",
-															"text": "), or\n  \"both\" (default). Use "
-														},
-														{
-															"kind": "code",
-															"text": "`shouldRetry`"
-														},
-														{
-															"kind": "text",
-															"text": " to filter by cause"
-														}
-													],
-													"onExhausted": [
-														{
-															"kind": "text",
-															"text": "What to return when every attempt fails:\n  \"max-retries\" (default) returns \"MAX_RETRIES_EXCEEDED\"; \"last-error\"\n  returns the final error unchanged and keeps the error type as "
-														},
-														{
-															"kind": "code",
-															"text": "`TError`"
-														}
-													]
-												}
+												"package": "ts-rules-composer"
 											},
 											{
 												"type": "reflection",
@@ -17494,18 +17527,6 @@
 															"kind": 1024,
 															"flags": {
 																"isOptional": true
-															},
-															"comment": {
-																"summary": [
-																	{
-																		"kind": "text",
-																		"text": "What to return when every attempt fails:\n  \"max-retries\" (default) returns \"MAX_RETRIES_EXCEEDED\"; \"last-error\"\n  returns the final error unchanged and keeps the error type as "
-																	},
-																	{
-																		"kind": "code",
-																		"text": "`TError`"
-																	}
-																]
 															},
 															"type": {
 																"type": "literal",
@@ -17576,7 +17597,119 @@
 								"summary": [
 									{
 										"kind": "text",
-										"text": "Wraps a rule with retry logic for handling transient failures."
+										"text": "Wraps a rule with retry logic for handling transient failures.\n\n## Caveats\n\n- Retries both failed RuleResults and thrown exceptions by default\n- A business failure ("
+									},
+									{
+										"kind": "code",
+										"text": "`fail(...)`"
+									},
+									{
+										"kind": "text",
+										"text": ") is a deliberate decision, not a transient\n  fault: do not retry policy decisions. Use "
+									},
+									{
+										"kind": "code",
+										"text": "`retryOn: \"thrown\"`"
+									},
+									{
+										"kind": "text",
+										"text": " for guardrails\n  and other rules where a \"no\" must stay a \"no\"\n- "
+									},
+									{
+										"kind": "code",
+										"text": "`\"thrown\"`"
+									},
+									{
+										"kind": "text",
+										"text": " covers exceptions and caught failures (results carrying\n  "
+									},
+									{
+										"kind": "code",
+										"text": "`caughtCause`"
+									},
+									{
+										"kind": "text",
+										"text": ", i.e. outages); "
+									},
+									{
+										"kind": "code",
+										"text": "`shouldRetry`"
+									},
+									{
+										"kind": "text",
+										"text": " then receives the thrown value\n  or the "
+									},
+									{
+										"kind": "code",
+										"text": "`caughtCause`"
+									},
+									{
+										"kind": "text",
+										"text": ". Business failures are "
+									},
+									{
+										"kind": "code",
+										"text": "`\"failed\"`"
+									},
+									{
+										"kind": "text",
+										"text": " and pass their "
+									},
+									{
+										"kind": "code",
+										"text": "`error`"
+									},
+									{
+										"kind": "text",
+										"text": "\n- A failure excluded by "
+									},
+									{
+										"kind": "code",
+										"text": "`retryOn`"
+									},
+									{
+										"kind": "text",
+										"text": " is returned immediately (a thrown exception\n  becomes a caught failure carrying the thrown value)\n- "
+									},
+									{
+										"kind": "code",
+										"text": "`retryOn`"
+									},
+									{
+										"kind": "text",
+										"text": " and "
+									},
+									{
+										"kind": "code",
+										"text": "`shouldRetry`"
+									},
+									{
+										"kind": "text",
+										"text": " compose: an attempt is retried only if both allow it\n- By default the final error is \"MAX_RETRIES_EXCEEDED\" if all attempts fail,\n  which hides why the rule failed; use "
+									},
+									{
+										"kind": "code",
+										"text": "`onExhausted: \"last-error\"`"
+									},
+									{
+										"kind": "text",
+										"text": " to keep it\n- With \"last-error\" the final error may be a thrown value, as with "
+									},
+									{
+										"kind": "code",
+										"text": "`shouldRetry`"
+									},
+									{
+										"kind": "text",
+										"text": "\n- The final failure keeps the last attempt's "
+									},
+									{
+										"kind": "code",
+										"text": "`caughtCause`"
+									},
+									{
+										"kind": "text",
+										"text": " when that attempt\n  was thrown or caught"
 									}
 								],
 								"blockTags": [
@@ -17594,128 +17727,7 @@
 										"content": [
 											{
 												"kind": "code",
-												"text": "```ts\nconst rule = withRetry(apiCheckRule, {\n  attempts: 5,\n  delayMs: 500,\n  shouldRetry: (error) => error.statusCode === 503,\n  onExhausted: \"last-error\"\n});\n```"
-											}
-										]
-									},
-									{
-										"tag": "@caveats",
-										"content": [
-											{
-												"kind": "text",
-												"text": "- Retries both failed RuleResults and thrown exceptions by default\n- A business failure ("
-											},
-											{
-												"kind": "code",
-												"text": "`fail(...)`"
-											},
-											{
-												"kind": "text",
-												"text": ") is a deliberate decision, not a transient\n  fault: do not retry policy decisions. Use "
-											},
-											{
-												"kind": "code",
-												"text": "`retryOn: \"thrown\"`"
-											},
-											{
-												"kind": "text",
-												"text": " for guardrails\n  and other rules where a \"no\" must stay a \"no\"\n- "
-											},
-											{
-												"kind": "code",
-												"text": "`\"thrown\"`"
-											},
-											{
-												"kind": "text",
-												"text": " covers exceptions and caught failures (results carrying\n  "
-											},
-											{
-												"kind": "code",
-												"text": "`caughtCause`"
-											},
-											{
-												"kind": "text",
-												"text": ", i.e. outages); "
-											},
-											{
-												"kind": "code",
-												"text": "`shouldRetry`"
-											},
-											{
-												"kind": "text",
-												"text": " then receives the thrown value\n  or the "
-											},
-											{
-												"kind": "code",
-												"text": "`caughtCause`"
-											},
-											{
-												"kind": "text",
-												"text": ". Business failures are "
-											},
-											{
-												"kind": "code",
-												"text": "`\"failed\"`"
-											},
-											{
-												"kind": "text",
-												"text": " and pass their "
-											},
-											{
-												"kind": "code",
-												"text": "`error`"
-											},
-											{
-												"kind": "text",
-												"text": "\n- A failure excluded by "
-											},
-											{
-												"kind": "code",
-												"text": "`retryOn`"
-											},
-											{
-												"kind": "text",
-												"text": " is returned immediately (a thrown exception\n  becomes a caught failure carrying the thrown value)\n- "
-											},
-											{
-												"kind": "code",
-												"text": "`retryOn`"
-											},
-											{
-												"kind": "text",
-												"text": " and "
-											},
-											{
-												"kind": "code",
-												"text": "`shouldRetry`"
-											},
-											{
-												"kind": "text",
-												"text": " compose: an attempt is retried only if both allow it\n- By default the final error is \"MAX_RETRIES_EXCEEDED\" if all attempts fail,\n  which hides why the rule failed; use "
-											},
-											{
-												"kind": "code",
-												"text": "`onExhausted: \"last-error\"`"
-											},
-											{
-												"kind": "text",
-												"text": " to keep it\n- With \"last-error\" the final error may be a thrown value, as with "
-											},
-											{
-												"kind": "code",
-												"text": "`shouldRetry`"
-											},
-											{
-												"kind": "text",
-												"text": "\n- The final failure keeps the last attempt's "
-											},
-											{
-												"kind": "code",
-												"text": "`caughtCause`"
-											},
-											{
-												"kind": "text",
-												"text": " when that attempt\n  was thrown or caught"
+												"text": "```ts\nconst rule = withRetry(apiCheckRule, {\n  attempts: 5,\n  delayMs: 500,\n  shouldRetry: (error) =>\n    (error as { statusCode?: number })?.statusCode === 503,\n  onExhausted: \"last-error\"\n});\n```"
 											}
 										]
 									}
@@ -17833,7 +17845,91 @@
 										"summary": [
 											{
 												"kind": "text",
-												"text": "Retry configuration"
+												"text": "Retry settings: "
+											},
+											{
+												"kind": "code",
+												"text": "`attempts`"
+											},
+											{
+												"kind": "text",
+												"text": " (default 3), "
+											},
+											{
+												"kind": "code",
+												"text": "`delayMs`"
+											},
+											{
+												"kind": "text",
+												"text": " (default\n  100), "
+											},
+											{
+												"kind": "code",
+												"text": "`retryStrategy`"
+											},
+											{
+												"kind": "text",
+												"text": ", "
+											},
+											{
+												"kind": "code",
+												"text": "`shouldRetry`"
+											},
+											{
+												"kind": "text",
+												"text": " and "
+											},
+											{
+												"kind": "code",
+												"text": "`retryOn`"
+											},
+											{
+												"kind": "text",
+												"text": " (default "
+											},
+											{
+												"kind": "code",
+												"text": "`\"both\"`"
+											},
+											{
+												"kind": "text",
+												"text": "), plus\n  "
+											},
+											{
+												"kind": "code",
+												"text": "`onExhausted`"
+											},
+											{
+												"kind": "text",
+												"text": ", what to return when every attempt fails. "
+											},
+											{
+												"kind": "code",
+												"text": "`\"max-retries\"`"
+											},
+											{
+												"kind": "text",
+												"text": "\n  (default) returns "
+											},
+											{
+												"kind": "code",
+												"text": "`\"MAX_RETRIES_EXCEEDED\"`"
+											},
+											{
+												"kind": "text",
+												"text": "; "
+											},
+											{
+												"kind": "code",
+												"text": "`\"last-error\"`"
+											},
+											{
+												"kind": "text",
+												"text": " returns the final\n  error unchanged and keeps the error type as "
+											},
+											{
+												"kind": "code",
+												"text": "`TError`"
 											}
 										]
 									},
@@ -17857,59 +17953,7 @@
 													}
 												],
 												"name": "WithRetryOptions",
-												"package": "ts-rules-composer",
-												"highlightedProperties": {
-													"attempts": [
-														{
-															"kind": "text",
-															"text": "Maximum number of attempts (default: 3)"
-														}
-													],
-													"delayMs": [
-														{
-															"kind": "text",
-															"text": "Delay between attempts in milliseconds (default: 100)"
-														}
-													],
-													"shouldRetry": [
-														{
-															"kind": "text",
-															"text": "Function to determine if a failure should be retried"
-														}
-													],
-													"retryOn": [
-														{
-															"kind": "text",
-															"text": "What to retry: \"failed\" (business failures), \"thrown\"\n  (exceptions and caught failures, i.e. results carrying "
-														},
-														{
-															"kind": "code",
-															"text": "`caughtCause`"
-														},
-														{
-															"kind": "text",
-															"text": "), or\n  \"both\" (default). Use "
-														},
-														{
-															"kind": "code",
-															"text": "`shouldRetry`"
-														},
-														{
-															"kind": "text",
-															"text": " to filter by cause"
-														}
-													],
-													"onExhausted": [
-														{
-															"kind": "text",
-															"text": "What to return when every attempt fails:\n  \"max-retries\" (default) returns \"MAX_RETRIES_EXCEEDED\"; \"last-error\"\n  returns the final error unchanged and keeps the error type as "
-														},
-														{
-															"kind": "code",
-															"text": "`TError`"
-														}
-													]
-												}
+												"package": "ts-rules-composer"
 											},
 											{
 												"type": "reflection",
@@ -17927,18 +17971,6 @@
 															"kind": 1024,
 															"flags": {
 																"isOptional": true
-															},
-															"comment": {
-																"summary": [
-																	{
-																		"kind": "text",
-																		"text": "What to return when every attempt fails:\n  \"max-retries\" (default) returns \"MAX_RETRIES_EXCEEDED\"; \"last-error\"\n  returns the final error unchanged and keeps the error type as "
-																	},
-																	{
-																		"kind": "code",
-																		"text": "`TError`"
-																	}
-																]
 															},
 															"type": {
 																"type": "union",
@@ -18043,7 +18075,25 @@
 									},
 									{
 										"kind": "text",
-										"text": " built for a malformed or 1.x-shaped result.\nThe rule's own results, including its failures, are returned unchanged."
+										"text": " built for a malformed or 1.x-shaped result.\nThe rule's own results, including its failures, are returned unchanged.\n\n## Caveats\n\n- "
+									},
+									{
+										"kind": "code",
+										"text": "`errorTransform`"
+									},
+									{
+										"kind": "text",
+										"text": " must return the rule's error type. To change the type, use\n  "
+									},
+									{
+										"kind": "inline-tag",
+										"tag": "@link",
+										"text": "mapError",
+										"target": 88
+									},
+									{
+										"kind": "text",
+										"text": "\n- Doesn't verify error types match TError at runtime"
 									}
 								],
 								"blockTags": [
@@ -18061,16 +18111,7 @@
 										"content": [
 											{
 												"kind": "code",
-												"text": "```ts\n// Basic usage with default error handling\nconst safeRule = withSafeError(riskyRule);\n\n// With custom error transformation\nconst customSafeRule = withSafeError(riskyRule, e => ({\n  code: 500,\n  message: String(e)\n}));\n```"
-											}
-										]
-									},
-									{
-										"tag": "@caveats",
-										"content": [
-											{
-												"kind": "text",
-												"text": "- Generic parameters must be explicitly set for custom error types\n- Doesn't verify error types match TError at runtime"
+												"text": "```ts\n// Basic usage with default error handling\nconst safeRule = withSafeError(riskyRule);\n\n// With a custom transformation, for a rule whose errors are { code, message }\nconst customSafeRule = withSafeError(riskyApiRule, e => ({\n  code: 500,\n  message: String(e)\n}));\n```"
 											}
 										]
 									}
@@ -18182,6 +18223,14 @@
 									"variant": "param",
 									"kind": 32768,
 									"flags": {},
+									"comment": {
+										"summary": [
+											{
+												"kind": "text",
+												"text": "Optional error transformation logic"
+											}
+										]
+									},
 									"type": {
 										"type": "reflection",
 										"declaration": {
@@ -18273,7 +18322,47 @@
 								"summary": [
 									{
 										"kind": "text",
-										"text": "Wraps a predicate function with error handling and type safety."
+										"text": "Wraps a predicate function with error handling and type safety.\n\n## Caveats\n\n- Catches both synchronous throws and Promise rejections\n- Returns a failed result, with a "
+									},
+									{
+										"kind": "code",
+										"text": "`caughtCause`"
+									},
+									{
+										"kind": "text",
+										"text": ", when the predicate throws,\n  rejects or returns a non-boolean (including "
+									},
+									{
+										"kind": "code",
+										"text": "`null`"
+									},
+									{
+										"kind": "text",
+										"text": " and "
+									},
+									{
+										"kind": "code",
+										"text": "`undefined`"
+									},
+									{
+										"kind": "text",
+										"text": ")\n- The default transform returns a thrown object (including an "
+									},
+									{
+										"kind": "code",
+										"text": "`Error`"
+									},
+									{
+										"kind": "text",
+										"text": ")\n  unchanged, and turns any other thrown value into a string\n- If "
+									},
+									{
+										"kind": "code",
+										"text": "`errorTransform`"
+									},
+									{
+										"kind": "text",
+										"text": " throws while it handles a thrown value, the returned\n  promise rejects"
 									}
 								],
 								"blockTags": [
@@ -18282,7 +18371,7 @@
 										"content": [
 											{
 												"kind": "text",
-												"text": "A safe predicate that never throws"
+												"text": "A safe predicate that returns a failed result instead of throwing"
 											}
 										]
 									},
@@ -18292,23 +18381,6 @@
 											{
 												"kind": "code",
 												"text": "```ts\nconst safePredicate = withSafePredicate(\n  (input: string) => input.length > 5,\n  (err) => `Predicate failed: ${String(err)}`\n);\n```"
-											}
-										]
-									},
-									{
-										"tag": "@caveats",
-										"content": [
-											{
-												"kind": "text",
-												"text": "**Error Handling Behavior**:\n- Will catch both synchronous throws and Promise rejections\n- Errors in the errorTransform itself will propagate (not caught)\n- The default transformer converts all errors to strings except Error objects\n\n **Edge Cases**:\n- Returns failed result for non-boolean returns (including null/undefined)\n- Returns failed result for Promise<non-boolean> resolutions\n- Returns failed result for Promise rejections (transformed via errorTransform)\n- Returns failed result for thrown non-Error values (like "
-											},
-											{
-												"kind": "code",
-												"text": "`throw \"string\"`"
-											},
-											{
-												"kind": "text",
-												"text": ")"
 											}
 										]
 									}
@@ -18512,7 +18584,7 @@
 								"summary": [
 									{
 										"kind": "text",
-										"text": "Creates a rule wrapper that performs side effects without modifying the result."
+										"text": "Creates a rule wrapper that performs side effects without modifying the result.\n\n## Caveats\n\n- Errors in the effect are caught and logged but don't affect rule execution\n- Doesn't modify the rule's result"
 									}
 								],
 								"blockTags": [
@@ -18530,16 +18602,7 @@
 										"content": [
 											{
 												"kind": "code",
-												"text": "```ts\nconst withLogging = tap((input, result) => {\n  console.log(`Validation result for ${input}:`, result);\n});\n\nconst rule = withLogging(validateInput);\n```"
-											}
-										]
-									},
-									{
-										"tag": "@caveats",
-										"content": [
-											{
-												"kind": "text",
-												"text": "- Errors in the effect are caught and logged but don't affect rule execution\n- Doesn't modify the rule's result"
+												"text": "```ts\nconst withLogging = withTap((input, result) => {\n  console.log(`Validation result for ${input}:`, result);\n});\n\nconst rule = withLogging(validateInput);\n```"
 											}
 										]
 									}
@@ -18726,7 +18789,13 @@
 										"summary": [
 											{
 												"kind": "text",
-												"text": "Configuration for error handling safety"
+												"text": "Error handling; see "
+											},
+											{
+												"kind": "inline-tag",
+												"tag": "@link",
+												"text": "RuleSafetyOptions",
+												"target": 698
 											}
 										]
 									},
@@ -18743,21 +18812,7 @@
 											}
 										],
 										"name": "RuleSafetyOptions",
-										"package": "ts-rules-composer",
-										"highlightedProperties": {
-											"errorHandlingMode": [
-												{
-													"kind": "text",
-													"text": "Determines how errors are handled:\n  - 'safe': (default) Converts thrown errors to validation failures\n  - 'unsafe': Lets errors propagate (use only in performance-critical paths)"
-												}
-											],
-											"errorTransform": [
-												{
-													"kind": "text",
-													"text": "Custom transformation for caught errors"
-												}
-											]
-										}
+										"package": "ts-rules-composer"
 									}
 								}
 							],
@@ -18867,7 +18922,35 @@
 								"summary": [
 									{
 										"kind": "text",
-										"text": "Wraps a rule with timeout functionality."
+										"text": "Wraps a rule with timeout functionality.\n\n## Caveats\n\n- The original rule's execution isn't aborted when timeout occurs\n- "
+									},
+									{
+										"kind": "code",
+										"text": "`timeoutError`"
+									},
+									{
+										"kind": "text",
+										"text": " is returned only if the rule has not finished in time. A rule\n  that finishes first, passing or failing, keeps its own result\n- A timeout failure is a caught failure ("
+									},
+									{
+										"kind": "code",
+										"text": "`caughtCause`"
+									},
+									{
+										"kind": "text",
+										"text": " = "
+									},
+									{
+										"kind": "code",
+										"text": "`timeoutError`"
+									},
+									{
+										"kind": "text",
+										"text": "), so\n  decisions route it to "
+									},
+									{
+										"kind": "code",
+										"text": "`onError`"
 									}
 								],
 								"blockTags": [
@@ -18886,39 +18969,6 @@
 											{
 												"kind": "code",
 												"text": "```ts\nconst rule = withTimeout(\n  slowNetworkRequestRule,\n  5000, // 5 seconds\n  \"Request timed out\"\n);\n```"
-											}
-										]
-									},
-									{
-										"tag": "@caveats",
-										"content": [
-											{
-												"kind": "text",
-												"text": "- The original rule's execution isn't aborted when timeout occurs\n- Only fails if the rule doesn't complete before timeout, not if it fails before timeout\n- A timeout failure is a caught failure ("
-											},
-											{
-												"kind": "code",
-												"text": "`caughtCause`"
-											},
-											{
-												"kind": "text",
-												"text": " = "
-											},
-											{
-												"kind": "code",
-												"text": "`timeoutError`"
-											},
-											{
-												"kind": "text",
-												"text": "), so\n  decisions route it to "
-											},
-											{
-												"kind": "code",
-												"text": "`onError`"
-											},
-											{
-												"kind": "text",
-												"text": "; a child that wins is returned unchanged"
 											}
 										]
 									}
@@ -19069,7 +19119,13 @@
 										"summary": [
 											{
 												"kind": "text",
-												"text": "Configuration for error handling safety"
+												"text": "Error handling; see "
+											},
+											{
+												"kind": "inline-tag",
+												"tag": "@link",
+												"text": "RuleSafetyOptions",
+												"target": 698
 											}
 										]
 									},
@@ -19086,21 +19142,7 @@
 											}
 										],
 										"name": "RuleSafetyOptions",
-										"package": "ts-rules-composer",
-										"highlightedProperties": {
-											"errorHandlingMode": [
-												{
-													"kind": "text",
-													"text": "Determines how errors are handled:\n  - 'safe': (default) Converts thrown errors to validation failures\n  - 'unsafe': Lets errors propagate (use only in performance-critical paths)"
-												}
-											],
-											"errorTransform": [
-												{
-													"kind": "text",
-													"text": "Custom transformation for caught errors"
-												}
-											]
-										}
+										"package": "ts-rules-composer"
 									}
 								}
 							],
