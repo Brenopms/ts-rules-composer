@@ -1,5 +1,5 @@
 /**
- * The credit policy fixture (from docs/ideas/credit-approval.example.ts,
+ * The credit policy fixture (from docs/specs/one-pagers/credit-approval.example.ts,
  * updated to today's API), with its paid services mocked. Shared by
  * decision-graph.spec.ts and readme-decisions.spec.ts.
  */
