@@ -80,7 +80,7 @@ A `named` decision, a hand-written decision, a toolkit decision inside a rule
 pipeline and a decision from another toolkit under `mapOutcome` each draw as
 one box. This is the **default** drawing, not a promise that these boxes stay
 opaque. An opt-in expand option is a possible 2.x addition (see
-`docs/ideas/expandable-diagram-boxes.md`), and none of the four decisions
+`docs/ideas/expandable-diagram-boxes.md`, a local note that is not in the repo), and none of the four decisions
 above rules it out.
 
 ## Consequences
