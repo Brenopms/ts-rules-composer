@@ -5,18 +5,10 @@ exports[`keeps the published declaration files unchanged 1`] = `
 import { i as RuleResult, n as Decision, r as DecisionResult, t as Rule } from "./rule-[hash].cjs";
 type Prettify<T> = { [K in keyof T]: T[K]; } & {};
 /**
- * Configuration options for error handling behavior in rule combinators
+ * Error handling options for combinators that run other rules.
+ *
  * @template TError - The type of the error that will be caught and transformed (when safe)
- *
- * @property errorHandlingMode - Determines how the combinator handles thrown errors
- *   - "safe": (default) Catches errors and converts them to failed RuleResults
- *   - "unsafe": Lets errors propagate normally (for performance-critical cases)
- *
- * @property errorTransform - Optional custom error transformation function
- *   Allows customizing how thrown errors are converted to the rule's error
- *   type. Only valid when errorHandlingMode is "safe" (or omitted); combining
- *   it with "unsafe" is a compile error because the transform would never run.
- *
+ * @interface
  * @example
  * // Basic usage with default safe handling
  * const rule = every([rule1, rule2], { errorHandlingMode: "safe" });
@@ -36,61 +28,88 @@ type Prettify<T> = { [K in keyof T]: T[K]; } & {};
  * });
  */
 type RuleSafetyOptions<TError = unknown> = {
+  /**
+   * What happens when a rule throws or rejects. \`"safe"\` (default) turns it
+   * into a failed result that keeps the thrown value as \`caughtCause\`.
+   * \`"unsafe"\` lets it propagate.
+   */
   errorHandlingMode?: "safe";
+  /**
+   * Builds the \`error\` of a caught failure from the thrown value, or from
+   * the \`Error\` created for a rule that returns an invalid result. Without
+   * it, a thrown object (including an \`Error\`) is used as is, and any other
+   * value becomes a string. Not allowed with
+   * \`errorHandlingMode: "unsafe"\`, where it would never run.
+   */
   errorTransform?: (error: unknown) => TError;
 } | {
   errorHandlingMode: "unsafe";
   errorTransform?: never;
 };
 /**
- * Options for rule composition functions.
- * @property cloneContext - Whether to clone the context once per composed invocation
- * @property cloneStrategy - Which strategy to use when cloning the context
- * @property errorHandlingMode - Determines how the combinator handles thrown errors
- *   - "safe": (default) Catches errors and converts them to failed RuleResults
- *   - "unsafe": Lets errors propagate normally (for performance-critical cases)
+ * Options for the functions that compose a list of rules into one rule.
  *
- * @property errorTransform - Optional custom error transformation function
- *   Allows customizing how thrown errors are converted to the rule's error
- *   type. Only valid when errorHandlingMode is "safe" (or omitted).
+ * ## Caveats
  *
+ * - All the rules in one call of the composed rule share the same clone.
+ * - JSON cloning keeps only what JSON can hold: a \`Date\` becomes a string, a
+ *   \`Map\` or \`Set\` becomes \`{}\`, and functions are dropped.
+ * - A shallow clone drops the prototype, so a class instance loses its
+ *   prototype methods.
+ * - A context that JSON cloning cannot serialize, such as a circular reference
+ *   or a \`BigInt\`, logs a warning and becomes \`{}\`.
+ * - JSON and shallow cloning turn a falsy context, such as \`undefined\` or
+ *   \`null\`, into \`{}\`. \`structuredClone\` leaves it unchanged.
+ * - \`structuredClone\` throws on values it cannot copy, such as functions. The
+ *   composed rule then rejects, even in safe mode.
  *
- *  @warn
- * - Cloning behavior follows this priority:
- *   1. Uses shallowClone if options.cloneStrategy = "shallow"
- *   2. Uses structuredClone if available and options.cloneStrategy = "structured"
- *   3. Falls back to JSON clone otherwise
- * - structuredClone requires Node 17+ or modern browsers
- * - JSON clone will lose special types (Date, Map, etc.)
- * - All clones convert undefined/null to empty object {}
- * - Circular references fail silently in JSON clone mode
+ * @template TError - The type of the error (defaults to string)
+ * @interface
  */
 type CompositionOptions<TError = string> = Prettify<{
+  /**
+   * Whether to clone the context once per call of the composed rule.
+   * Defaults to \`false\`, so rules receive the caller's own object.
+   */
   cloneContext?: boolean;
+  /**
+   * How to clone the context when \`cloneContext\` is \`true\`:
+   *
+   * - \`"json"\` (default): a round trip through JSON
+   * - \`"shallow"\`: copies the top level only, so nested objects stay shared
+   * - \`"structured"\`: \`structuredClone\`, or JSON where it is not available
+   */
   cloneStrategy?: "shallow" | "json" | "structured";
 } & RuleSafetyOptions<TError>>;
 /**
  * Configuration options for debug functionality.
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error
  * @template TContext - The type of the context object
- * @property name - Unique identifier for the rule
- * @property onStart - Called before rule execution
- * @property onEnd - Called after rule completes
- * @property onError - Called when rule throws
+ * @interface
  */
 type DebugOptions<TInput, TError, TContext> = {
-  /** Unique identifier for the rule */
+  /**
+   * Name reported as \`meta.ruleName\` and shown in diagrams. Without it,
+   * \`meta.ruleName\` is the wrapped function's name, or \`"anonymous_rule"\`.
+   */
   name?: string;
   /** Called before rule execution */
   onStart?: (input: TInput, context?: TContext) => void;
-  /** Called after rule completes */
+  /**
+   * Called when the rule returns a result, passed or failed. Not called when
+   * the rule throws. \`meta.duration\` is in milliseconds.
+   */
   onEnd?: (input: TInput, result: RuleResult<TError>, context?: TContext, meta?: {
     ruleName: string;
     duration: number;
     startTime: number;
   }) => void;
-  /** Called when rule throws */
+  /**
+   * Called when the rule, \`onStart\` or \`onEnd\` throws. The error is then
+   * rethrown.
+   */
   onError?: (error: unknown, input: TInput, context?: TContext, duration?: number) => void;
 };
 /**
@@ -196,14 +215,10 @@ type Resolver<O extends string> = {
  */
 export declare const every: <TInput, TError = string, TContext = unknown>(rules: Rule<TInput, TError, TContext>[], options?: CompositionOptions<TError>) => Rule<TInput, TError[], TContext>;
 /**
- * Configuration options for error handling behavior in rule combinators
- * @template TError - The type of the error that will be caught and transformed (when safe)
+ * Error handling options for the predicate of a conditional combinator.
  *
- *
- * @property predicateErrorTransform - Optional custom error transformation function
- *   Allows customizing how thrown errors are converted to the rule's error
- *   type. Only valid when errorHandlingMode is "safe" (or omitted).
- *
+ * @template TError - The type of the error that will be caught and transformed
+ * @interface
  *
  * @example
  * // Custom error transformation
@@ -212,14 +227,21 @@ export declare const every: <TInput, TError = string, TContext = unknown>(rules:
  *   validateAdultAccount,
  *   validateMinorAccount,
  *   {
- *      predicateErrorTransform: (err) => ({
- *           code: 500,
- *           message: String(err)
- *       })
- *    }
+ *     predicateErrorTransform: (err) => ({
+ *       code: 500,
+ *       message: String(err)
+ *     })
+ *   }
  * );
  */
 type PredicateSafetyOptions<TError = unknown> = {
+  /**
+   * Builds the \`error\` of the failed result when the predicate throws, rejects
+   * or returns a non-boolean. Without it, a thrown object (including an
+   * \`Error\`) is used as is, and any other value becomes a string. Predicate
+   * failures are caught in both error handling modes, and \`errorTransform\` does
+   * not apply to them.
+   */
   predicateErrorTransform?: (error: unknown) => TError;
 };
 type SafetyOptions<TError = unknown> = Prettify<RuleSafetyOptions<TError> & PredicateSafetyOptions<TError>>;
@@ -1308,18 +1330,10 @@ export type { CompositionOptions, DebugOptions, Decision, DecisionResult, GraphN
 import { i as RuleResult, n as Decision, r as DecisionResult, t as Rule } from "./rule-[hash].js";
 type Prettify<T> = { [K in keyof T]: T[K]; } & {};
 /**
- * Configuration options for error handling behavior in rule combinators
+ * Error handling options for combinators that run other rules.
+ *
  * @template TError - The type of the error that will be caught and transformed (when safe)
- *
- * @property errorHandlingMode - Determines how the combinator handles thrown errors
- *   - "safe": (default) Catches errors and converts them to failed RuleResults
- *   - "unsafe": Lets errors propagate normally (for performance-critical cases)
- *
- * @property errorTransform - Optional custom error transformation function
- *   Allows customizing how thrown errors are converted to the rule's error
- *   type. Only valid when errorHandlingMode is "safe" (or omitted); combining
- *   it with "unsafe" is a compile error because the transform would never run.
- *
+ * @interface
  * @example
  * // Basic usage with default safe handling
  * const rule = every([rule1, rule2], { errorHandlingMode: "safe" });
@@ -1339,61 +1353,88 @@ type Prettify<T> = { [K in keyof T]: T[K]; } & {};
  * });
  */
 type RuleSafetyOptions<TError = unknown> = {
+  /**
+   * What happens when a rule throws or rejects. \`"safe"\` (default) turns it
+   * into a failed result that keeps the thrown value as \`caughtCause\`.
+   * \`"unsafe"\` lets it propagate.
+   */
   errorHandlingMode?: "safe";
+  /**
+   * Builds the \`error\` of a caught failure from the thrown value, or from
+   * the \`Error\` created for a rule that returns an invalid result. Without
+   * it, a thrown object (including an \`Error\`) is used as is, and any other
+   * value becomes a string. Not allowed with
+   * \`errorHandlingMode: "unsafe"\`, where it would never run.
+   */
   errorTransform?: (error: unknown) => TError;
 } | {
   errorHandlingMode: "unsafe";
   errorTransform?: never;
 };
 /**
- * Options for rule composition functions.
- * @property cloneContext - Whether to clone the context once per composed invocation
- * @property cloneStrategy - Which strategy to use when cloning the context
- * @property errorHandlingMode - Determines how the combinator handles thrown errors
- *   - "safe": (default) Catches errors and converts them to failed RuleResults
- *   - "unsafe": Lets errors propagate normally (for performance-critical cases)
+ * Options for the functions that compose a list of rules into one rule.
  *
- * @property errorTransform - Optional custom error transformation function
- *   Allows customizing how thrown errors are converted to the rule's error
- *   type. Only valid when errorHandlingMode is "safe" (or omitted).
+ * ## Caveats
  *
+ * - All the rules in one call of the composed rule share the same clone.
+ * - JSON cloning keeps only what JSON can hold: a \`Date\` becomes a string, a
+ *   \`Map\` or \`Set\` becomes \`{}\`, and functions are dropped.
+ * - A shallow clone drops the prototype, so a class instance loses its
+ *   prototype methods.
+ * - A context that JSON cloning cannot serialize, such as a circular reference
+ *   or a \`BigInt\`, logs a warning and becomes \`{}\`.
+ * - JSON and shallow cloning turn a falsy context, such as \`undefined\` or
+ *   \`null\`, into \`{}\`. \`structuredClone\` leaves it unchanged.
+ * - \`structuredClone\` throws on values it cannot copy, such as functions. The
+ *   composed rule then rejects, even in safe mode.
  *
- *  @warn
- * - Cloning behavior follows this priority:
- *   1. Uses shallowClone if options.cloneStrategy = "shallow"
- *   2. Uses structuredClone if available and options.cloneStrategy = "structured"
- *   3. Falls back to JSON clone otherwise
- * - structuredClone requires Node 17+ or modern browsers
- * - JSON clone will lose special types (Date, Map, etc.)
- * - All clones convert undefined/null to empty object {}
- * - Circular references fail silently in JSON clone mode
+ * @template TError - The type of the error (defaults to string)
+ * @interface
  */
 type CompositionOptions<TError = string> = Prettify<{
+  /**
+   * Whether to clone the context once per call of the composed rule.
+   * Defaults to \`false\`, so rules receive the caller's own object.
+   */
   cloneContext?: boolean;
+  /**
+   * How to clone the context when \`cloneContext\` is \`true\`:
+   *
+   * - \`"json"\` (default): a round trip through JSON
+   * - \`"shallow"\`: copies the top level only, so nested objects stay shared
+   * - \`"structured"\`: \`structuredClone\`, or JSON where it is not available
+   */
   cloneStrategy?: "shallow" | "json" | "structured";
 } & RuleSafetyOptions<TError>>;
 /**
  * Configuration options for debug functionality.
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error
  * @template TContext - The type of the context object
- * @property name - Unique identifier for the rule
- * @property onStart - Called before rule execution
- * @property onEnd - Called after rule completes
- * @property onError - Called when rule throws
+ * @interface
  */
 type DebugOptions<TInput, TError, TContext> = {
-  /** Unique identifier for the rule */
+  /**
+   * Name reported as \`meta.ruleName\` and shown in diagrams. Without it,
+   * \`meta.ruleName\` is the wrapped function's name, or \`"anonymous_rule"\`.
+   */
   name?: string;
   /** Called before rule execution */
   onStart?: (input: TInput, context?: TContext) => void;
-  /** Called after rule completes */
+  /**
+   * Called when the rule returns a result, passed or failed. Not called when
+   * the rule throws. \`meta.duration\` is in milliseconds.
+   */
   onEnd?: (input: TInput, result: RuleResult<TError>, context?: TContext, meta?: {
     ruleName: string;
     duration: number;
     startTime: number;
   }) => void;
-  /** Called when rule throws */
+  /**
+   * Called when the rule, \`onStart\` or \`onEnd\` throws. The error is then
+   * rethrown.
+   */
   onError?: (error: unknown, input: TInput, context?: TContext, duration?: number) => void;
 };
 /**
@@ -1499,14 +1540,10 @@ type Resolver<O extends string> = {
  */
 export declare const every: <TInput, TError = string, TContext = unknown>(rules: Rule<TInput, TError, TContext>[], options?: CompositionOptions<TError>) => Rule<TInput, TError[], TContext>;
 /**
- * Configuration options for error handling behavior in rule combinators
- * @template TError - The type of the error that will be caught and transformed (when safe)
+ * Error handling options for the predicate of a conditional combinator.
  *
- *
- * @property predicateErrorTransform - Optional custom error transformation function
- *   Allows customizing how thrown errors are converted to the rule's error
- *   type. Only valid when errorHandlingMode is "safe" (or omitted).
- *
+ * @template TError - The type of the error that will be caught and transformed
+ * @interface
  *
  * @example
  * // Custom error transformation
@@ -1515,14 +1552,21 @@ export declare const every: <TInput, TError = string, TContext = unknown>(rules:
  *   validateAdultAccount,
  *   validateMinorAccount,
  *   {
- *      predicateErrorTransform: (err) => ({
- *           code: 500,
- *           message: String(err)
- *       })
- *    }
+ *     predicateErrorTransform: (err) => ({
+ *       code: 500,
+ *       message: String(err)
+ *     })
+ *   }
  * );
  */
 type PredicateSafetyOptions<TError = unknown> = {
+  /**
+   * Builds the \`error\` of the failed result when the predicate throws, rejects
+   * or returns a non-boolean. Without it, a thrown object (including an
+   * \`Error\`) is used as is, and any other value becomes a string. Predicate
+   * failures are caught in both error handling modes, and \`errorTransform\` does
+   * not apply to them.
+   */
   predicateErrorTransform?: (error: unknown) => TError;
 };
 type SafetyOptions<TError = unknown> = Prettify<RuleSafetyOptions<TError> & PredicateSafetyOptions<TError>>;
