@@ -17,7 +17,7 @@ import type { Rule, RuleResult, RuleSafetyOptions } from "../../types";
  * @param options - Error handling; see {@link RuleSafetyOptions}
  * @returns A function that wraps a rule with the tap effect
  * @example
- * const withLogging = withTap((input, result) => {
+ * const withLogging = withTap<string>((input, result) => {
  *   console.log(`Validation result for ${input}:`, result);
  * });
  *

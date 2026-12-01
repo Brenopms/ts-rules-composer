@@ -18573,7 +18573,7 @@
 										"content": [
 											{
 												"kind": "code",
-												"text": "```ts\nconst withLogging = withTap((input, result) => {\n  console.log(`Validation result for ${input}:`, result);\n});\n\nconst rule = withLogging(validateInput);\n```"
+												"text": "```ts\nconst withLogging = withTap<string>((input, result) => {\n  console.log(`Validation result for ${input}:`, result);\n});\n\nconst rule = withLogging(validateInput);\n```"
 											}
 										]
 									}
