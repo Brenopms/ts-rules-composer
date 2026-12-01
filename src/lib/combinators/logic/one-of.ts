@@ -9,25 +9,24 @@ import type { Rule, RuleSafetyOptions } from "../../types";
 
 /**
  * Creates a rule that passes if any of the provided rules pass (short-circuiting).
+ *
+ * ## Caveats
+ *
+ * - Rules are executed in sequence until one passes
+ * - Returns all errors if all rules fail
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error (defaults to string)
  * @template TContext - The type of the context object (optional)
  * @param rules - Rules to try (in order)
- * @param options - Configuration for error handling
- * @param options.errorHandlingMode - Determines how errors are handled:
- *   - 'safe': (default) Converts thrown errors to validation failures
- *   - 'unsafe': Lets errors propagate (use only in performance-critical paths)
- * @param options.errorTransform - Custom transformation for caught errors
+ * @param options - Error handling; see {@link RuleSafetyOptions}
  * @returns A rule that passes if any rule passes, or fails with all errors
  * @example
- * const rule = oneOf(
+ * const rule = oneOf([
  *   validateEmail,
  *   validatePhone,
  *   validateUsername
- * );
- * @caveats
- * - Rules are executed in sequence until one passes
- * - Returns all errors if all rules fail
+ * ]);
  */
 export const oneOf = <TInput, TError = string, TContext = unknown>(
   rules: Rule<TInput, TError, TContext>[],

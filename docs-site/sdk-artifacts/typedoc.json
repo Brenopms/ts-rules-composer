@@ -6703,7 +6703,7 @@
 								"summary": [
 									{
 										"kind": "text",
-										"text": "Composes multiple rules into a single rule that runs them all and collects all errors."
+										"text": "Composes multiple rules into a single rule that runs them all and collects all errors.\n\n## Caveats\n\n- Rules are executed in parallel (using Promise.all)\n- All rules are executed even if some fail"
 									}
 								],
 								"blockTags": [
@@ -6722,15 +6722,6 @@
 											{
 												"kind": "code",
 												"text": "```ts\nconst rule = every([\n  validatePresence,\n  validateEmail,\n  validateUnique\n]);\n\nconst result = await rule(\"invalid-email\");\nif (result.outcome === \"failed\") {\n  console.log(result.error); // Array of all errors\n}\n```"
-											}
-										]
-									},
-									{
-										"tag": "@caveats",
-										"content": [
-											{
-												"kind": "text",
-												"text": "- Rules are executed in parallel (using Promise.all)\n- All rules are executed even if some fail\n- Cloning behavior follows this priority:\n  1. Uses shallowClone if options.shallowClone = true\n  2. Uses structuredClone if available and options.structuredClone = true\n  3. Falls back to JSON clone otherwise"
 											}
 										]
 									}
@@ -6849,7 +6840,13 @@
 										"summary": [
 											{
 												"kind": "text",
-												"text": "Configuration options"
+												"text": "Context cloning and error handling; see\n  "
+											},
+											{
+												"kind": "inline-tag",
+												"tag": "@link",
+												"text": "CompositionOptions",
+												"target": 597
 											}
 										]
 									},
@@ -6866,33 +6863,7 @@
 											}
 										],
 										"name": "CompositionOptions",
-										"package": "ts-rules-composer",
-										"highlightedProperties": {
-											"cloneContext": [
-												{
-													"kind": "text",
-													"text": "Whether to clone the context once per composed invocation (default: false)"
-												}
-											],
-											"cloneStrategy": [
-												{
-													"kind": "text",
-													"text": "Which strategy to use when cloning the context"
-												}
-											],
-											"errorHandlingMode": [
-												{
-													"kind": "text",
-													"text": "Determines how errors are handled:\n  - 'safe': (default) Converts thrown errors to validation failures\n  - 'unsafe': Lets errors propagate (use only in performance-critical paths)"
-												}
-											],
-											"errorTransform": [
-												{
-													"kind": "text",
-													"text": "Custom transformation for caught errors"
-												}
-											]
-										}
+										"package": "ts-rules-composer"
 									},
 									"defaultValue": "{}"
 								}
@@ -7644,7 +7615,25 @@
 										"summary": [
 											{
 												"kind": "text",
-												"text": "Configuration for error handling and predicate safety"
+												"text": "Error handling for the rule (see\n  "
+											},
+											{
+												"kind": "inline-tag",
+												"tag": "@link",
+												"text": "RuleSafetyOptions",
+												"target": 698
+											},
+											{
+												"kind": "text",
+												"text": "), plus "
+											},
+											{
+												"kind": "code",
+												"text": "`predicateErrorTransform`"
+											},
+											{
+												"kind": "text",
+												"text": ", which builds\n  the error when the predicate throws, rejects or returns a non-boolean.\n  Predicate failures are caught in both error handling modes"
 											}
 										]
 									},
@@ -7665,27 +7654,7 @@
 											}
 										],
 										"name": "SafetyOptions",
-										"package": "ts-rules-composer",
-										"highlightedProperties": {
-											"errorHandlingMode": [
-												{
-													"kind": "text",
-													"text": "Determines how errors are handled:\n  - 'safe': (default) Converts thrown errors to validation failures\n  - 'unsafe': Lets errors propagate (use only in performance-critical paths)"
-												}
-											],
-											"errorTransform": [
-												{
-													"kind": "text",
-													"text": "Custom transformation for caught errors"
-												}
-											],
-											"predicateErrorTransform": [
-												{
-													"kind": "text",
-													"text": "Special error handler for predicate failures"
-												}
-											]
-										}
+										"package": "ts-rules-composer"
 									}
 								}
 							],
@@ -8256,7 +8225,33 @@
 								"summary": [
 									{
 										"kind": "text",
-										"text": "Pattern-matching combinator that selects a rule based on a key extracted from input."
+										"text": "Pattern-matching combinator that selects a rule based on a key extracted from input.\n\n## Caveats\n\n- The accessor function should return a primitive value (string/number/symbol)\n- If no matching case is found and no default is provided, the rule fails with\n  the string "
+									},
+									{
+										"kind": "code",
+										"text": "`No matching rule for key: <key>`"
+									},
+									{
+										"kind": "text",
+										"text": ", even when "
+									},
+									{
+										"kind": "code",
+										"text": "`TError`"
+									},
+									{
+										"kind": "text",
+										"text": " is a custom\n  type\n- All case rules must have compatible input/context types\n- For conditional branching (true/false), consider using "
+									},
+									{
+										"kind": "inline-tag",
+										"tag": "@link",
+										"text": "ifElse",
+										"target": 10
+									},
+									{
+										"kind": "text",
+										"text": " instead"
 									}
 								],
 								"blockTags": [
@@ -8293,23 +8288,6 @@
 											{
 												"kind": "code",
 												"text": "```ts\n// With default rule instead of error\nconst validateProduct = match(\n  (product) => product.type,\n  {\n    book: validateBook,\n    digital: validateDigitalProduct\n  },\n  validateGenericProduct\n);\n```"
-											}
-										]
-									},
-									{
-										"tag": "@caveats",
-										"content": [
-											{
-												"kind": "text",
-												"text": "- The accessor function should return a primitive value (string/number/symbol)\n- If no matching case is found and no default is provided, returns a failed result with:\n  - A string error when TError is string (default)\n  - A type-asserted error when TError is custom (may require type casting)\n- All case rules must have compatible input/context types\n- For conditional branching (true/false), consider using "
-											},
-											{
-												"kind": "code",
-												"text": "`branch`"
-											},
-											{
-												"kind": "text",
-												"text": " instead"
 											}
 										]
 									}
@@ -8637,7 +8615,13 @@
 										"summary": [
 											{
 												"kind": "text",
-												"text": "Configuration for error handling safety"
+												"text": "Error handling; see "
+											},
+											{
+												"kind": "inline-tag",
+												"tag": "@link",
+												"text": "RuleSafetyOptions",
+												"target": 698
 											}
 										]
 									},
@@ -8654,21 +8638,7 @@
 											}
 										],
 										"name": "RuleSafetyOptions",
-										"package": "ts-rules-composer",
-										"highlightedProperties": {
-											"errorHandlingMode": [
-												{
-													"kind": "text",
-													"text": "Determines how errors are handled:\n  - 'safe': (default) Converts thrown errors to validation failures\n  - 'unsafe': Lets errors propagate (use only in performance-critical paths)"
-												}
-											],
-											"errorTransform": [
-												{
-													"kind": "text",
-													"text": "Custom transformation for caught errors"
-												}
-											]
-										}
+										"package": "ts-rules-composer"
 									}
 								}
 							],
@@ -8932,7 +8902,39 @@
 									},
 									{
 										"kind": "text",
-										"text": "."
+										"text": ".\n\n## Caveats\n\n- The default safety transform can preserve a thrown "
+									},
+									{
+										"kind": "code",
+										"text": "`Error`"
+									},
+									{
+										"kind": "text",
+										"text": " even when\n  "
+									},
+									{
+										"kind": "code",
+										"text": "`TError`"
+									},
+									{
+										"kind": "text",
+										"text": " is "
+									},
+									{
+										"kind": "code",
+										"text": "`string`"
+									},
+									{
+										"kind": "text",
+										"text": ". To control the payload of a caught failure, supply\n  "
+									},
+									{
+										"kind": "code",
+										"text": "`errorTransform`"
+									},
+									{
+										"kind": "text",
+										"text": " at the point that catches the exception. A failure\n  already returned by the child keeps its original payload."
 									}
 								],
 								"blockTags": [
@@ -8951,47 +8953,6 @@
 											{
 												"kind": "code",
 												"text": "```ts\nconst isNotAdmin = not(isAdmin, \"User must not be admin\");\n```"
-											}
-										]
-									},
-									{
-										"tag": "@caveats",
-										"content": [
-											{
-												"kind": "text",
-												"text": "- The default safety transform can preserve a thrown "
-											},
-											{
-												"kind": "code",
-												"text": "`Error`"
-											},
-											{
-												"kind": "text",
-												"text": " even when\n  "
-											},
-											{
-												"kind": "code",
-												"text": "`TError`"
-											},
-											{
-												"kind": "text",
-												"text": " is "
-											},
-											{
-												"kind": "code",
-												"text": "`string`"
-											},
-											{
-												"kind": "text",
-												"text": ". To control the payload of a caught failure, supply\n  "
-											},
-											{
-												"kind": "code",
-												"text": "`errorTransform`"
-											},
-											{
-												"kind": "text",
-												"text": " at the point that catches the exception. A failure\n  already returned by the child keeps its original payload."
 											}
 										]
 									}
@@ -9131,7 +9092,13 @@
 										"summary": [
 											{
 												"kind": "text",
-												"text": "Configuration for error handling safety"
+												"text": "Error handling; see "
+											},
+											{
+												"kind": "inline-tag",
+												"tag": "@link",
+												"text": "RuleSafetyOptions",
+												"target": 698
 											}
 										]
 									},
@@ -9148,21 +9115,7 @@
 											}
 										],
 										"name": "RuleSafetyOptions",
-										"package": "ts-rules-composer",
-										"highlightedProperties": {
-											"errorHandlingMode": [
-												{
-													"kind": "text",
-													"text": "Determines how errors are handled:\n  - 'safe': (default) Converts thrown errors to validation failures\n  - 'unsafe': Lets errors propagate (use only in performance-critical paths)"
-												}
-											],
-											"errorTransform": [
-												{
-													"kind": "text",
-													"text": "Custom transformation for caught errors"
-												}
-											]
-										}
+										"package": "ts-rules-composer"
 									}
 								}
 							],
@@ -9215,7 +9168,7 @@
 								"summary": [
 									{
 										"kind": "text",
-										"text": "Creates a rule that passes if any of the provided rules pass (short-circuiting)."
+										"text": "Creates a rule that passes if any of the provided rules pass (short-circuiting).\n\n## Caveats\n\n- Rules are executed in sequence until one passes\n- Returns all errors if all rules fail"
 									}
 								],
 								"blockTags": [
@@ -9233,16 +9186,7 @@
 										"content": [
 											{
 												"kind": "code",
-												"text": "```ts\nconst rule = oneOf(\n  validateEmail,\n  validatePhone,\n  validateUsername\n);\n```"
-											}
-										]
-									},
-									{
-										"tag": "@caveats",
-										"content": [
-											{
-												"kind": "text",
-												"text": "- Rules are executed in sequence until one passes\n- Returns all errors if all rules fail"
+												"text": "```ts\nconst rule = oneOf([\n  validateEmail,\n  validatePhone,\n  validateUsername\n]);\n```"
 											}
 										]
 									}
@@ -9363,7 +9307,13 @@
 										"summary": [
 											{
 												"kind": "text",
-												"text": "Configuration for error handling"
+												"text": "Error handling; see "
+											},
+											{
+												"kind": "inline-tag",
+												"tag": "@link",
+												"text": "RuleSafetyOptions",
+												"target": 698
 											}
 										]
 									},
@@ -9380,21 +9330,7 @@
 											}
 										],
 										"name": "RuleSafetyOptions",
-										"package": "ts-rules-composer",
-										"highlightedProperties": {
-											"errorHandlingMode": [
-												{
-													"kind": "text",
-													"text": "Determines how errors are handled:\n  - 'safe': (default) Converts thrown errors to validation failures\n  - 'unsafe': Lets errors propagate (use only in performance-critical paths)"
-												}
-											],
-											"errorTransform": [
-												{
-													"kind": "text",
-													"text": "Custom transformation for caught errors"
-												}
-											]
-										}
+										"package": "ts-rules-composer"
 									}
 								}
 							],
@@ -14632,7 +14568,15 @@
 								"summary": [
 									{
 										"kind": "text",
-										"text": "Executes a rule only if the predicate returns false."
+										"text": "Executes a rule only if the predicate returns false.\n\n## Caveats\n\n- Opposite behavior of "
+									},
+									{
+										"kind": "code",
+										"text": "`when`"
+									},
+									{
+										"kind": "text",
+										"text": "\n- Automatically passes when predicate is true"
 									}
 								],
 								"blockTags": [
@@ -14651,23 +14595,6 @@
 											{
 												"kind": "code",
 												"text": "```ts\nconst rule = unless(\n  (user) => user.isVerified,\n  requireVerification\n);\n```"
-											}
-										]
-									},
-									{
-										"tag": "@caveats",
-										"content": [
-											{
-												"kind": "text",
-												"text": "- Opposite behavior of "
-											},
-											{
-												"kind": "code",
-												"text": "`when`"
-											},
-											{
-												"kind": "text",
-												"text": "\n- Automatically passes when predicate is true"
 											}
 										]
 									}
@@ -14822,7 +14749,25 @@
 										"summary": [
 											{
 												"kind": "text",
-												"text": "Configuration for error handling and predicate safety"
+												"text": "Error handling for the rule (see\n  "
+											},
+											{
+												"kind": "inline-tag",
+												"tag": "@link",
+												"text": "RuleSafetyOptions",
+												"target": 698
+											},
+											{
+												"kind": "text",
+												"text": "), plus "
+											},
+											{
+												"kind": "code",
+												"text": "`predicateErrorTransform`"
+											},
+											{
+												"kind": "text",
+												"text": ", which builds\n  the error when the predicate throws, rejects or returns a non-boolean.\n  Predicate failures are caught in both error handling modes"
 											}
 										]
 									},
@@ -14843,27 +14788,7 @@
 											}
 										],
 										"name": "SafetyOptions",
-										"package": "ts-rules-composer",
-										"highlightedProperties": {
-											"errorHandlingMode": [
-												{
-													"kind": "text",
-													"text": "Determines how errors are handled:\n  - 'safe': (default) Converts thrown errors to validation failures\n  - 'unsafe': Lets errors propagate (use only in performance-critical paths)"
-												}
-											],
-											"errorTransform": [
-												{
-													"kind": "text",
-													"text": "Custom transformation for caught errors"
-												}
-											],
-											"predicateErrorTransform": [
-												{
-													"kind": "text",
-													"text": "Special error handler for predicate failures"
-												}
-											]
-										}
+										"package": "ts-rules-composer"
 									}
 								}
 							],
@@ -15250,7 +15175,17 @@
 								"summary": [
 									{
 										"kind": "text",
-										"text": "Conditionally executes a rule based on a predicate.\nSimilar to branch but without an else case."
+										"text": "Conditionally executes a rule based on a predicate.\n\nLike "
+									},
+									{
+										"kind": "inline-tag",
+										"tag": "@link",
+										"text": "ifElse",
+										"target": 10
+									},
+									{
+										"kind": "text",
+										"text": " without an else rule.\n\n## Caveats\n\n- The predicate can be async\n- If predicate returns false, the rule automatically passes"
 									}
 								],
 								"blockTags": [
@@ -15269,15 +15204,6 @@
 											{
 												"kind": "code",
 												"text": "```ts\nconst rule = when(\n  (user) => user.role === \"admin\",\n  validateAdminPrivileges\n);\n```"
-											}
-										]
-									},
-									{
-										"tag": "@caveats",
-										"content": [
-											{
-												"kind": "text",
-												"text": "- The predicate can be async\n- If predicate returns false, the rule automatically passes"
 											}
 										]
 									}
@@ -15424,7 +15350,25 @@
 										"summary": [
 											{
 												"kind": "text",
-												"text": "Configuration for error handling and predicate safety"
+												"text": "Error handling for the rule (see\n  "
+											},
+											{
+												"kind": "inline-tag",
+												"tag": "@link",
+												"text": "RuleSafetyOptions",
+												"target": 698
+											},
+											{
+												"kind": "text",
+												"text": "), plus "
+											},
+											{
+												"kind": "code",
+												"text": "`predicateErrorTransform`"
+											},
+											{
+												"kind": "text",
+												"text": ", which builds\n  the error when the predicate throws, rejects or returns a non-boolean.\n  Predicate failures are caught in both error handling modes"
 											}
 										]
 									},
@@ -15445,27 +15389,7 @@
 											}
 										],
 										"name": "SafetyOptions",
-										"package": "ts-rules-composer",
-										"highlightedProperties": {
-											"errorHandlingMode": [
-												{
-													"kind": "text",
-													"text": "Determines how errors are handled:\n  - 'safe': (default) Converts thrown errors to validation failures\n  - 'unsafe': Lets errors propagate (use only in performance-critical paths)"
-												}
-											],
-											"errorTransform": [
-												{
-													"kind": "text",
-													"text": "Custom transformation for caught errors"
-												}
-											],
-											"predicateErrorTransform": [
-												{
-													"kind": "text",
-													"text": "Special error handler for predicate failures"
-												}
-											]
-										}
+										"package": "ts-rules-composer"
 									}
 								}
 							],
@@ -15942,7 +15866,33 @@
 										"summary": [
 											{
 												"kind": "text",
-												"text": "Configuration options"
+												"text": "Error handling (see "
+											},
+											{
+												"kind": "inline-tag",
+												"tag": "@link",
+												"text": "RuleSafetyOptions",
+												"target": 698
+											},
+											{
+												"kind": "text",
+												"text": "), plus\n  "
+											},
+											{
+												"kind": "code",
+												"text": "`onlyFallbackOn`"
+											},
+											{
+												"kind": "text",
+												"text": ", which receives the main rule's error and returns "
+											},
+											{
+												"kind": "code",
+												"text": "`false`"
+											},
+											{
+												"kind": "text",
+												"text": "\n  to keep that failure instead of running the fallback"
 											}
 										]
 									},
@@ -15962,21 +15912,7 @@
 													}
 												],
 												"name": "RuleSafetyOptions",
-												"package": "ts-rules-composer",
-												"highlightedProperties": {
-													"errorHandlingMode": [
-														{
-															"kind": "text",
-															"text": "Determines how errors are handled:\n  - 'safe': (default) Converts thrown errors to validation failures\n  - 'unsafe': Lets errors propagate (use only in performance-critical paths)"
-														}
-													],
-													"errorTransform": [
-														{
-															"kind": "text",
-															"text": "Custom transformation for caught errors"
-														}
-													]
-												}
+												"package": "ts-rules-composer"
 											},
 											{
 												"type": "reflection",
@@ -15999,7 +15935,23 @@
 																"summary": [
 																	{
 																		"kind": "text",
-																		"text": "Predicate to conditionally enable fallback"
+																		"text": "Receives the main rule's error; return "
+																	},
+																	{
+																		"kind": "code",
+																		"text": "`false`"
+																	},
+																	{
+																		"kind": "text",
+																		"text": " to keep that failure\ninstead of running the fallback. Without it, every failure runs the\nfallback. In safe mode that includes caught failures, whose error is the\nthrown value or the result of "
+																	},
+																	{
+																		"kind": "code",
+																		"text": "`errorTransform`"
+																	},
+																	{
+																		"kind": "text",
+																		"text": "."
 																	}
 																]
 															},
