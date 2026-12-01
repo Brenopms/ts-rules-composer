@@ -1,0 +1,20 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "name": "ts-rules-composer",
+  "colors": {
+    "primary": "#3178C6"
+  },
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Reference",
+        "sdk": {
+          "format": "typedoc",
+          "source": "sdk-artifacts/typedoc.json",
+          "directory": "reference/api"
+        }
+      }
+    ]
+  }
+}
