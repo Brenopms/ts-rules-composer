@@ -24,6 +24,24 @@ const isCaughtResult = (value: unknown): boolean => {
 
 /**
  * Creates a memoized version of a rule that caches results based on input keys.
+ *
+ * ## Caveats
+ *
+ * - The cache key is exactly what `keyFn` returns: a key that ignores context
+ *   shares entries across contexts, so a result cached for one user can be served
+ *   to another. Key by context whenever the result depends on it
+ * - Build keys unambiguously: joining values with a separator (`${a}:${b}`) can make
+ *   different callers produce the same key; serialize them (`JSON.stringify([a, b])` is safe for string IDs).
+ *   `undefined` and `null` serialize alike, so encode missing values explicitly
+ *   when they change the result
+ * - Cache cleanup happens during rule execution
+ * - Rejected promises and caught failures (results carrying `caughtCause`, i.e.
+ *   outages) are evicted once they settle, so the next call recomputes; callers
+ *   already waiting still get them. Business failures are cached like passes
+ * - Cached results, passes and business failures alike, expire after `ttl`
+ * - Each call to withMemoize creates its own cache; it is not shared across memoized rules
+ * - Entries are evicted oldest-inserted first (FIFO) once maxSize is reached; hits do not refresh recency
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error (defaults to string)
  * @template TContext - The type of the context object (optional)
@@ -31,13 +49,9 @@ const isCaughtResult = (value: unknown): boolean => {
  * @param keyFn - Function that generates a cache key from the input and, optionally,
  *   the context. Include every piece of context the verdict depends on (user,
  *   tenant, permissions); otherwise one caller can be served another caller's result
- * @param options - Memoization and safety options
- * @param options.ttl - Time-to-live for cache entries in milliseconds
- * @param options.maxSize - Maximum number of entries to keep in cache
- * @param options.errorHandlingMode - Determines how errors are handled:
- *   - 'safe': (default) Converts thrown errors to validation failures
- *   - 'unsafe': Lets errors propagate (use only in performance-critical paths)
- * @param options.errorTransform - Custom transformation for caught errors
+ * @param options - Error handling (see {@link RuleSafetyOptions}), plus
+ *   `ttl`, how long a result stays cached in milliseconds, and `maxSize`, the
+ *   entry limit
  * @returns A memoized version of the rule
  * @example
  * const memoizedRule = withMemoize(
@@ -51,25 +65,20 @@ const isCaughtResult = (value: unknown): boolean => {
  *   permissionRule,
  *   (input, context) => JSON.stringify([context?.userId, input.id])
  * );
- * @caveats
- * - The cache key is exactly what `keyFn` returns: a key that ignores context
- *   shares entries across contexts, so a result cached for one user can be served
- *   to another. Key by context whenever the result depends on it
- * - Build keys unambiguously: joining values with a separator (`${a}:${b}`) can make
- *   different callers produce the same key; serialize them (`JSON.stringify([a, b])`)
- * - Cache cleanup happens during rule execution
- * - Rejected promises and caught failures (results carrying `caughtCause`, i.e.
- *   outages) are evicted once they settle, so the next call recomputes; callers
- *   already waiting still get them. Business failures are cached like passes
- * - Successful results obey TTL rules
- * - Each call to withMemoize creates its own cache; it is not shared across memoized rules
- * - Entries are evicted oldest-inserted first (FIFO) once maxSize is reached; hits do not refresh recency
  */
 export const withMemoize = <TInput, TError = string, TContext = unknown>(
   rule: Rule<TInput, TError, TContext>,
   keyFn: (input: TInput, context?: TContext) => string,
   options: {
-    ttl?: number; // Milliseconds
+    /**
+     * How long a cached result stays valid, in milliseconds. Without it, or
+     * with `0`, entries do not expire.
+     */
+    ttl?: number;
+    /**
+     * Entry limit. The oldest inserted entry is evicted first. Without it, or
+     * with `0`, the cache has no limit.
+     */
     maxSize?: number;
   } & RuleSafetyOptions<TError> = {},
 ): Rule<TInput, TError, TContext> => {

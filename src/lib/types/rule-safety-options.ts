@@ -1,16 +1,8 @@
 /**
- * Configuration options for error handling behavior in rule combinators
+ * Error handling options for combinators that run other rules.
+ *
  * @template TError - The type of the error that will be caught and transformed (when safe)
- *
- * @property errorHandlingMode - Determines how the combinator handles thrown errors
- *   - "safe": (default) Catches errors and converts them to failed RuleResults
- *   - "unsafe": Lets errors propagate normally (for performance-critical cases)
- *
- * @property errorTransform - Optional custom error transformation function
- *   Allows customizing how thrown errors are converted to the rule's error
- *   type. Only valid when errorHandlingMode is "safe" (or omitted); combining
- *   it with "unsafe" is a compile error because the transform would never run.
- *
+ * @interface
  * @example
  * // Basic usage with default safe handling
  * const rule = every([rule1, rule2], { errorHandlingMode: "safe" });
@@ -31,7 +23,19 @@
  */
 export type RuleSafetyOptions<TError = unknown> =
   | {
+      /**
+       * What happens when a rule throws or rejects. `"safe"` (default) turns it
+       * into a failed result that keeps the thrown value as `caughtCause`.
+       * `"unsafe"` lets it propagate.
+       */
       errorHandlingMode?: "safe";
+      /**
+       * Builds the `error` of a caught failure from the thrown value, or from
+       * the `Error` created for a rule that returns an invalid result. Without
+       * it, a thrown object (including an `Error`) is used as is, and any other
+       * value becomes a string. Not allowed with
+       * `errorHandlingMode: "unsafe"`, where it would never run.
+       */
       errorTransform?: (error: unknown) => TError;
     }
   | {

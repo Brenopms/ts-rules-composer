@@ -8,26 +8,28 @@ import { withSafePredicate } from "../utility";
 
 /**
  * Conditionally executes a rule based on a predicate.
- * Similar to branch but without an else case.
+ *
+ * Like {@link ifElse} without an else rule.
+ *
+ * ## Caveats
+ *
+ * - The predicate can be async
+ * - If predicate returns false, the rule automatically passes
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error (defaults to string)
  * @param predicate - Function that determines whether to execute the rule
  * @param rule - Rule to execute when predicate returns true
- * @param options - Configuration for error handling and predicate safety
- * @param options.errorHandlingMode - Determines how errors are handled:
- *   - 'safe': (default) Converts thrown errors to validation failures
- *   - 'unsafe': Lets errors propagate (use only in performance-critical paths)
- * @param options.errorTransform - Custom transformation for caught errors
- * @param options.predicateErrorTransform - Special error handler for predicate failures
+ * @param options - Error handling for the rule (see
+ *   {@link RuleSafetyOptions}), plus `predicateErrorTransform`, which builds
+ *   the error when the predicate throws, rejects or returns a non-boolean.
+ *   Predicate failures are caught in both error handling modes
  * @returns A new rule that conditionally executes the input rule
  * @example
  * const rule = when(
  *   (user) => user.role === "admin",
  *   validateAdminPrivileges
  * );
- * @caveats
- * - The predicate can be async
- * - If predicate returns false, the rule automatically passes
  */
 export const when = <TInput, TError = string, TContext = unknown>(
   predicate: Predicate<TInput, TContext>,

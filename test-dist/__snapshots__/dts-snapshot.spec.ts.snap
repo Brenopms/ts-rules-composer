@@ -5,18 +5,10 @@ exports[`keeps the published declaration files unchanged 1`] = `
 import { i as RuleResult, n as Decision, r as DecisionResult, t as Rule } from "./rule-[hash].cjs";
 type Prettify<T> = { [K in keyof T]: T[K]; } & {};
 /**
- * Configuration options for error handling behavior in rule combinators
+ * Error handling options for combinators that run other rules.
+ *
  * @template TError - The type of the error that will be caught and transformed (when safe)
- *
- * @property errorHandlingMode - Determines how the combinator handles thrown errors
- *   - "safe": (default) Catches errors and converts them to failed RuleResults
- *   - "unsafe": Lets errors propagate normally (for performance-critical cases)
- *
- * @property errorTransform - Optional custom error transformation function
- *   Allows customizing how thrown errors are converted to the rule's error
- *   type. Only valid when errorHandlingMode is "safe" (or omitted); combining
- *   it with "unsafe" is a compile error because the transform would never run.
- *
+ * @interface
  * @example
  * // Basic usage with default safe handling
  * const rule = every([rule1, rule2], { errorHandlingMode: "safe" });
@@ -36,61 +28,88 @@ type Prettify<T> = { [K in keyof T]: T[K]; } & {};
  * });
  */
 type RuleSafetyOptions<TError = unknown> = {
+  /**
+   * What happens when a rule throws or rejects. \`"safe"\` (default) turns it
+   * into a failed result that keeps the thrown value as \`caughtCause\`.
+   * \`"unsafe"\` lets it propagate.
+   */
   errorHandlingMode?: "safe";
+  /**
+   * Builds the \`error\` of a caught failure from the thrown value, or from
+   * the \`Error\` created for a rule that returns an invalid result. Without
+   * it, a thrown object (including an \`Error\`) is used as is, and any other
+   * value becomes a string. Not allowed with
+   * \`errorHandlingMode: "unsafe"\`, where it would never run.
+   */
   errorTransform?: (error: unknown) => TError;
 } | {
   errorHandlingMode: "unsafe";
   errorTransform?: never;
 };
 /**
- * Options for rule composition functions.
- * @property cloneContext - Whether to clone the context once per composed invocation
- * @property cloneStrategy - Which strategy to use when cloning the context
- * @property errorHandlingMode - Determines how the combinator handles thrown errors
- *   - "safe": (default) Catches errors and converts them to failed RuleResults
- *   - "unsafe": Lets errors propagate normally (for performance-critical cases)
+ * Options for the functions that compose a list of rules into one rule.
  *
- * @property errorTransform - Optional custom error transformation function
- *   Allows customizing how thrown errors are converted to the rule's error
- *   type. Only valid when errorHandlingMode is "safe" (or omitted).
+ * ## Caveats
  *
+ * - All the rules in one call of the composed rule share the same clone.
+ * - JSON cloning keeps only what JSON can hold: a \`Date\` becomes a string, a
+ *   \`Map\` or \`Set\` becomes \`{}\`, and functions are dropped.
+ * - A shallow clone drops the prototype, so a class instance loses its
+ *   prototype methods.
+ * - A context that JSON cloning cannot serialize, such as a circular reference
+ *   or a \`BigInt\`, logs a warning and becomes \`{}\`.
+ * - JSON and shallow cloning turn a falsy context, such as \`undefined\` or
+ *   \`null\`, into \`{}\`. \`structuredClone\` leaves it unchanged.
+ * - \`structuredClone\` throws on values it cannot copy, such as functions. The
+ *   composed rule then rejects, even in safe mode.
  *
- *  @warn
- * - Cloning behavior follows this priority:
- *   1. Uses shallowClone if options.cloneStrategy = "shallow"
- *   2. Uses structuredClone if available and options.cloneStrategy = "structured"
- *   3. Falls back to JSON clone otherwise
- * - structuredClone requires Node 17+ or modern browsers
- * - JSON clone will lose special types (Date, Map, etc.)
- * - All clones convert undefined/null to empty object {}
- * - Circular references fail silently in JSON clone mode
+ * @template TError - The type of the error (defaults to string)
+ * @interface
  */
 type CompositionOptions<TError = string> = Prettify<{
+  /**
+   * Whether to clone the context once per call of the composed rule.
+   * Defaults to \`false\`, so rules receive the caller's own object.
+   */
   cloneContext?: boolean;
+  /**
+   * How to clone the context when \`cloneContext\` is \`true\`:
+   *
+   * - \`"json"\` (default): a round trip through JSON
+   * - \`"shallow"\`: copies the top level only, so nested objects stay shared
+   * - \`"structured"\`: \`structuredClone\`, or JSON where it is not available
+   */
   cloneStrategy?: "shallow" | "json" | "structured";
 } & RuleSafetyOptions<TError>>;
 /**
  * Configuration options for debug functionality.
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error
  * @template TContext - The type of the context object
- * @property name - Unique identifier for the rule
- * @property onStart - Called before rule execution
- * @property onEnd - Called after rule completes
- * @property onError - Called when rule throws
+ * @interface
  */
 type DebugOptions<TInput, TError, TContext> = {
-  /** Unique identifier for the rule */
+  /**
+   * Name reported as \`meta.ruleName\` and shown in diagrams. Without it,
+   * \`meta.ruleName\` is the wrapped function's name, or \`"anonymous_rule"\`.
+   */
   name?: string;
   /** Called before rule execution */
   onStart?: (input: TInput, context?: TContext) => void;
-  /** Called after rule completes */
+  /**
+   * Called when the rule returns a result, passed or failed. Not called when
+   * the rule throws. \`meta.duration\` is in milliseconds.
+   */
   onEnd?: (input: TInput, result: RuleResult<TError>, context?: TContext, meta?: {
     ruleName: string;
     duration: number;
     startTime: number;
   }) => void;
-  /** Called when rule throws */
+  /**
+   * Called when the rule, \`onStart\` or \`onEnd\` throws. The error is then
+   * rethrown.
+   */
   onError?: (error: unknown, input: TInput, context?: TContext, duration?: number) => void;
 };
 /**
@@ -163,17 +182,19 @@ type Resolver<O extends string> = {
 };
 /**
  * Composes multiple rules into a single rule that runs them all and collects all errors.
+ *
+ * ## Caveats
+ *
+ * - Rules are executed in parallel (using Promise.all)
+ * - A returned failure does not stop the other rules. In unsafe mode, a
+ *   synchronous throw from a rule can stop later rules from starting
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error (defaults to string)
  * @template TContext - The type of the context object (optional)
  * @param rules - Array of rules to compose
- * @param options - Configuration options
- * @param options.cloneContext - Whether to clone the context once per composed invocation (default: false)
- * @param options.cloneStrategy -Which strategy to use when cloning the context
- * @param options.errorHandlingMode - Determines how errors are handled:
- *   - 'safe': (default) Converts thrown errors to validation failures
- *   - 'unsafe': Lets errors propagate (use only in performance-critical paths)
- * @param options.errorTransform - Custom transformation for caught errors
+ * @param options - Context cloning and error handling; see
+ *   {@link CompositionOptions}
  * @returns A new rule that returns all errors from all failing rules
  * @example
  * const rule = every([
@@ -186,24 +207,13 @@ type Resolver<O extends string> = {
  * if (result.outcome === "failed") {
  *   console.log(result.error); // Array of all errors
  * }
- * @caveats
- * - Rules are executed in parallel (using Promise.all)
- * - All rules are executed even if some fail
- * - Cloning behavior follows this priority:
- *   1. Uses shallowClone if options.shallowClone = true
- *   2. Uses structuredClone if available and options.structuredClone = true
- *   3. Falls back to JSON clone otherwise
  */
 export declare const every: <TInput, TError = string, TContext = unknown>(rules: Rule<TInput, TError, TContext>[], options?: CompositionOptions<TError>) => Rule<TInput, TError[], TContext>;
 /**
- * Configuration options for error handling behavior in rule combinators
- * @template TError - The type of the error that will be caught and transformed (when safe)
+ * Error handling options for the predicate of a conditional combinator.
  *
- *
- * @property predicateErrorTransform - Optional custom error transformation function
- *   Allows customizing how thrown errors are converted to the rule's error
- *   type. Only valid when errorHandlingMode is "safe" (or omitted).
- *
+ * @template TError - The type of the error that will be caught and transformed
+ * @interface
  *
  * @example
  * // Custom error transformation
@@ -212,14 +222,21 @@ export declare const every: <TInput, TError = string, TContext = unknown>(rules:
  *   validateAdultAccount,
  *   validateMinorAccount,
  *   {
- *      predicateErrorTransform: (err) => ({
- *           code: 500,
- *           message: String(err)
- *       })
- *    }
+ *     predicateErrorTransform: (err) => ({
+ *       code: 500,
+ *       message: String(err)
+ *     })
+ *   }
  * );
  */
 type PredicateSafetyOptions<TError = unknown> = {
+  /**
+   * Builds the \`error\` of the failed result when the predicate throws, rejects
+   * or returns a non-boolean. Without it, a thrown object (including an
+   * \`Error\`) is used as is, and any other value becomes a string. Predicate
+   * failures are caught in both error handling modes, and \`errorTransform\` does
+   * not apply to them.
+   */
   predicateErrorTransform?: (error: unknown) => TError;
 };
 type SafetyOptions<TError = unknown> = Prettify<RuleSafetyOptions<TError> & PredicateSafetyOptions<TError>>;
@@ -231,12 +248,10 @@ type SafetyOptions<TError = unknown> = Prettify<RuleSafetyOptions<TError> & Pred
  * @param predicate - Function that determines which rule to execute
  * @param ifRule - Rule to execute when predicate returns true
  * @param elseRule - Rule to execute when predicate returns false (optional)
- * @param options - Configuration for error handling and predicate safety
- * @param options.errorHandlingMode - Determines how errors are handled:
- *   - 'safe': (default) Converts thrown errors to validation failures
- *   - 'unsafe': Lets errors propagate (use only in performance-critical paths)
- * @param options.errorTransform - Custom transformation for caught errors
- * @param options.predicateErrorTransform - Special error handler for predicate failures
+ * @param options - Error handling for the rule (see
+ *   {@link RuleSafetyOptions}), plus \`predicateErrorTransform\`, which builds
+ *   the error when the predicate throws, rejects or returns a non-boolean.
+ *   Predicate failures are caught in both error handling modes
  * @returns A new rule that conditionally executes one of two rules
  * @example
  * const rule = ifElse(
@@ -254,6 +269,16 @@ type SafetyOptions<TError = unknown> = Prettify<RuleSafetyOptions<TError> & Pred
 export declare const ifElse: <TInput, TError = string, TContext = unknown>(predicate: Predicate<TInput, TContext>, ifRule: Rule<TInput, TError, TContext>, elseRule?: Rule<TInput, TError, TContext>, options?: SafetyOptions<TError>) => Rule<TInput, TError, TContext>;
 /**
  * Pattern-matching combinator that selects a rule based on a key extracted from input.
+ *
+ * ## Caveats
+ *
+ * - The accessor function should return a primitive value (string/number/symbol)
+ * - If no matching case is found and no default is provided, the rule fails with
+ *   the string \`No matching rule for key: <key>\`, even when \`TError\` is a custom
+ *   type
+ * - All case rules must have compatible input/context types
+ * - For conditional branching (true/false), consider using {@link ifElse} instead
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error (defaults to string)
  * @template TContext - The type of the context object (optional)
@@ -261,11 +286,7 @@ export declare const ifElse: <TInput, TError = string, TContext = unknown>(predi
  * @param accessor - Function that extracts the match key from input
  * @param cases - Object mapping keys to their corresponding rules
  * @param defaultCase - Optional default rule or error when no match is found
- * @param options - Configuration for error handling safety
- * @param options.errorHandlingMode - Determines how errors are handled:
- *   - 'safe': (default) Converts thrown errors to validation failures
- *   - 'unsafe': Lets errors propagate (use only in performance-critical paths)
- * @param options.errorTransform - Custom transformation for caught errors
+ * @param options - Error handling; see {@link RuleSafetyOptions}
  * @returns A new rule that executes the matching case's rule
  * @example
  * // Basic usage with string error type
@@ -301,14 +322,6 @@ export declare const ifElse: <TInput, TError = string, TContext = unknown>(predi
  *   },
  *   validateGenericProduct
  * );
- *
- * @caveats
- * - The accessor function should return a primitive value (string/number/symbol)
- * - If no matching case is found and no default is provided, returns a failed result with:
- *   - A string error when TError is string (default)
- *   - A type-asserted error when TError is custom (may require type casting)
- * - All case rules must have compatible input/context types
- * - For conditional branching (true/false), consider using \`branch\` instead
  */
 export declare const match: <TInput, TError = string, TContext = unknown, TKey extends string | number | symbol = string>(accessor: (input: TInput, context?: TContext) => TKey | Promise<TKey>, cases: Record<TKey, Rule<TInput, TError, TContext>>, defaultCase?: Rule<TInput, TError, TContext> | TError, options?: RuleSafetyOptions<TError>) => Rule<TInput, TError, TContext>;
 /**
@@ -316,95 +329,97 @@ export declare const match: <TInput, TError = string, TContext = unknown, TKey e
  * unmarked failure produces \`pass()\`. A caught failure (one with a
  * \`caughtCause\`, such as a throw caught by the default safe mode) is returned
  * as the same object, preserving its \`error\` and \`caughtCause\`.
+ *
+ * ## Caveats
+ *
+ * - The default safety transform can preserve a thrown \`Error\` even when
+ *   \`TError\` is \`string\`. To control the payload of a caught failure, supply
+ *   \`errorTransform\` at the point that catches the exception. A caught
+ *   failure keeps its original payload; an unmarked failure returned by the
+ *   child is replaced by a pass.
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error (defaults to string)
  * @template TContext - The type of the context object (optional, defaults to unknown)
  * @param rule - The rule to invert
  * @param error - The error to return when original rule passes
- * @param options - Configuration for error handling safety
- * @param options.errorHandlingMode - Determines how errors are handled:
- *   - 'safe': (default) Converts thrown errors to validation failures
- *   - 'unsafe': Lets errors propagate (use only in performance-critical paths)
- * @param options.errorTransform - Custom transformation for caught errors
+ * @param options - Error handling; see {@link RuleSafetyOptions}
  * @returns A new rule with inverted logic
  * @example
  * const isNotAdmin = not(isAdmin, "User must not be admin");
- * @caveats
- * - The default safety transform can preserve a thrown \`Error\` even when
- *   \`TError\` is \`string\`. To control the payload of a caught failure, supply
- *   \`errorTransform\` at the point that catches the exception. A failure
- *   already returned by the child keeps its original payload.
  */
 export declare const not: <TInput, TError = string, TContext = unknown>(rule: Rule<TInput, TError, TContext>, error: TError, options?: RuleSafetyOptions<TError>) => Rule<TInput, TError, TContext>;
 /**
  * Creates a rule that passes if any of the provided rules pass (short-circuiting).
+ *
+ * ## Caveats
+ *
+ * - Rules are executed in sequence until one passes
+ * - Returns all errors if all rules fail
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error (defaults to string)
  * @template TContext - The type of the context object (optional)
  * @param rules - Rules to try (in order)
- * @param options - Configuration for error handling
- * @param options.errorHandlingMode - Determines how errors are handled:
- *   - 'safe': (default) Converts thrown errors to validation failures
- *   - 'unsafe': Lets errors propagate (use only in performance-critical paths)
- * @param options.errorTransform - Custom transformation for caught errors
+ * @param options - Error handling; see {@link RuleSafetyOptions}
  * @returns A rule that passes if any rule passes, or fails with all errors
  * @example
- * const rule = oneOf(
+ * const rule = oneOf([
  *   validateEmail,
  *   validatePhone,
  *   validateUsername
- * );
- * @caveats
- * - Rules are executed in sequence until one passes
- * - Returns all errors if all rules fail
+ * ]);
  */
 export declare const oneOf: <TInput, TError = string, TContext = unknown>(rules: Rule<TInput, TError, TContext>[], options?: RuleSafetyOptions<TError>) => Rule<TInput, TError[], TContext>;
 /**
  * Executes a rule only if the predicate returns false.
+ *
+ * ## Caveats
+ *
+ * - Opposite behavior of \`when\`
+ * - Automatically passes when predicate is true
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error (defaults to string)
  * @template TContext - The type of the context object (optional)
  * @param predicate - Condition to check
  * @param rule - Rule to execute when predicate is false
- * @param options - Configuration for error handling and predicate safety
- * @param options.errorHandlingMode - Determines how errors are handled:
- *   - 'safe': (default) Converts thrown errors to validation failures
- *   - 'unsafe': Lets errors propagate (use only in performance-critical paths)
- * @param options.errorTransform - Custom transformation for caught errors
- * @param options.predicateErrorTransform - Special error handler for predicate failures
+ * @param options - Error handling for the rule (see
+ *   {@link RuleSafetyOptions}), plus \`predicateErrorTransform\`, which builds
+ *   the error when the predicate throws, rejects or returns a non-boolean.
+ *   Predicate failures are caught in both error handling modes
  * @returns A rule that conditionally executes based on the predicate
  * @example
  * const rule = unless(
  *   (user) => user.isVerified,
  *   requireVerification
  * );
- * @caveats
- * - Opposite behavior of \`when\`
- * - Automatically passes when predicate is true
  */
 export declare const unless: <TInput, TError = string, TContext = unknown>(predicate: Predicate<TInput, TContext>, rule: Rule<TInput, TError, TContext>, options?: SafetyOptions<TError>) => Rule<TInput, TError, TContext>;
 /**
  * Conditionally executes a rule based on a predicate.
- * Similar to branch but without an else case.
+ *
+ * Like {@link ifElse} without an else rule.
+ *
+ * ## Caveats
+ *
+ * - The predicate can be async
+ * - If predicate returns false, the rule automatically passes
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error (defaults to string)
  * @param predicate - Function that determines whether to execute the rule
  * @param rule - Rule to execute when predicate returns true
- * @param options - Configuration for error handling and predicate safety
- * @param options.errorHandlingMode - Determines how errors are handled:
- *   - 'safe': (default) Converts thrown errors to validation failures
- *   - 'unsafe': Lets errors propagate (use only in performance-critical paths)
- * @param options.errorTransform - Custom transformation for caught errors
- * @param options.predicateErrorTransform - Special error handler for predicate failures
+ * @param options - Error handling for the rule (see
+ *   {@link RuleSafetyOptions}), plus \`predicateErrorTransform\`, which builds
+ *   the error when the predicate throws, rejects or returns a non-boolean.
+ *   Predicate failures are caught in both error handling modes
  * @returns A new rule that conditionally executes the input rule
  * @example
  * const rule = when(
  *   (user) => user.role === "admin",
  *   validateAdminPrivileges
  * );
- * @caveats
- * - The predicate can be async
- * - If predicate returns false, the rule automatically passes
  */
 export declare const when: <TInput, TError = string, TContext = unknown>(predicate: Predicate<TInput, TContext>, rule: Rule<TInput, TError, TContext>, options?: SafetyOptions<TError>) => Rule<TInput, TError, TContext>;
 /**
@@ -414,12 +429,9 @@ export declare const when: <TInput, TError = string, TContext = unknown>(predica
  * @template TContext - Context type
  * @param mainRule - Primary rule to execute first
  * @param fallbackRule - Rule to execute if main rule fails
- * @param options - Configuration options
- * @param options.onlyFallbackOn - Predicate to conditionally enable fallback
- * @param options.errorHandlingMode - Determines how errors are handled:
- *   - 'safe': (default) Converts thrown errors to validation failures
- *   - 'unsafe': Lets errors propagate (use only in performance-critical paths)
- * @param options.errorTransform - Custom transformation for caught errors
+ * @param options - Error handling (see {@link RuleSafetyOptions}), plus
+ *   \`onlyFallbackOn\`, which receives the main rule's error and returns \`false\`
+ *   to keep that failure instead of running the fallback
  * @returns A new composite rule
  * @example
  * const rule = withFallback(
@@ -429,10 +441,23 @@ export declare const when: <TInput, TError = string, TContext = unknown>(predica
  * );
  */
 export declare const withFallback: <TInput, TError, TContext>(mainRule: Rule<TInput, TError, TContext>, fallbackRule: Rule<TInput, TError, TContext>, options?: RuleSafetyOptions<TError> & {
+  /**
+   * Receives the main rule's failure payload, after any transformation
+   * already applied (a caught failure's payload can differ from its
+   * \`caughtCause\`); return \`false\` to keep that failure instead of running the
+   * fallback. Without it, every failure runs the fallback, caught failures
+   * included.
+   */
   onlyFallbackOn?: (error: TError) => boolean;
 }) => Rule<TInput, TError, TContext>;
 /**
  * Injects a dependency into a rule creation function, returning a configured rule.
+ *
+ * ## Caveats
+ *
+ * - The dependency is injected at rule creation time, not execution time
+ * - The execution context is forwarded to the configured rule
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error
  * @template TDep - The type of the dependency to inject
@@ -445,13 +470,19 @@ export declare const withFallback: <TInput, TError, TContext>(mainRule: Rule<TIn
  *   db.exists(input) ? pass() : fail("Not found");
  *
  * const dbRule = inject(database, createDbRule);
- * @caveats
- * - The dependency is injected at rule creation time, not execution time
- * - The execution context is forwarded to the configured rule
  */
 export declare const inject: <TInput, TError, TDep, TContext = unknown>(dependency: TDep, rule: (dep: TDep) => Rule<TInput, TError, TContext>) => Rule<TInput, TError, TContext>;
 /**
  * Transforms the error of a rule using a mapping function.
+ *
+ * ## Caveats
+ *
+ * - The context type of the wrapped rule is preserved and forwarded to it
+ * - Only transforms failed results, passes successful results through unchanged
+ * - The transform function is not called for successful results
+ * - A caught failure (one carrying \`caughtCause\`) keeps its cause by identity;
+ *   only its \`error\` payload is transformed
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The original error type
  * @template TNewError - The new error type
@@ -470,12 +501,6 @@ export declare const inject: <TInput, TError, TDep, TContext = unknown>(dependen
  *   stringErrorRule,
  *   (error) => error.length // Convert string error to number
  * );
- * @caveats
- * - The context type of the wrapped rule is preserved and forwarded to it
- * - Only transforms failed results, passes successful results through unchanged
- * - The transform function is not called for successful results
- * - A caught failure (one carrying \`caughtCause\`) keeps its cause by identity;
- *   only its \`error\` payload is transformed
  */
 export declare const mapError: <TInput, TError, TNewError, TContext = unknown>(rule: Rule<TInput, TError, TContext>, transform: (error: TError) => TNewError) => Rule<TInput, TNewError, TContext>;
 /**
@@ -494,6 +519,25 @@ export declare const mapError: <TInput, TError, TNewError, TContext = unknown>(r
 export declare const tap: <TInput, TError = string, TContext = unknown>(effect: (input: TInput, context?: TContext) => Promise<void> | void) => Rule<TInput, TError, TContext>;
 /**
  * Creates a rule that extracts a value using a getter function and validates it.
+ *
+ * ## Caveats
+ *
+ * **Null/Undefined Handling**:
+ *
+ * - The getter function should handle optional properties (use optional chaining)
+ * - If getter returns undefined and no default is provided, the rule fails with
+ *   the string \`"Missing required value"\`
+ * - \`null\` is not replaced by the default: the rule receives it
+ *
+ * **Type Safety**:
+ *
+ * - The getter, the rule and \`defaultValue\` share one value type: the rule must
+ *   accept both the getter's defined values and \`defaultValue\`
+ *
+ * **Default Values**:
+ *
+ * - Defaults are applied before rule execution (the rule sees the default value)
+ *
  * @template TInput - The type of the input object
  * @template TValue - The type of the extracted value
  * @template TError - The type of the error
@@ -501,11 +545,7 @@ export declare const tap: <TInput, TError = string, TContext = unknown>(effect: 
  * @param getter - Function that extracts the value from input
  * @param rule - Rule to apply to the extracted value
  * @param defaultValue - Optional default value if getter returns undefined
- * @param options - Configuration for error handling safety
- * @param options.errorHandlingMode - Determines how errors are handled:
- *   - 'safe': (default) Converts thrown errors to validation failures
- *   - 'unsafe': Lets errors propagate (use only in performance-critical paths)
- * @param options.errorTransform - Custom transformation for caught errors
+ * @param options - Error handling; see {@link RuleSafetyOptions}
  * @returns A new rule that validates the extracted value
  * @example
  * const validateName = validateField(
@@ -518,48 +558,55 @@ export declare const tap: <TInput, TError = string, TContext = unknown>(effect: 
  *   (age) => age >= 18 ? pass() : fail('Must be adult'),
  *   18 // default value
  * );
- *
- * @caveats
- * **Null/Undefined Handling**:
- *    - The getter function should handle optional properties (use optional chaining)
- *    - If getter returns undefined and no default is provided, the rule will fail
- *
- *  **Type Safety**:
- *    - The rule's input type must match the getter's return type exactly
- *    - No automatic type narrowing (e.g., string | undefined won't become string even with default)
- *
- *  **Default Values**:
- *    - Defaults are applied before rule execution (the rule sees the default value)
- *    - Default values aren't type-checked against potentially undefined returns
  */
 export declare function validateField<TInput, TValue, TError = string, TContext = unknown>(getter: (input: TInput) => TValue | undefined, rule: Rule<TValue, TError, TContext>, defaultValue?: TValue, options?: RuleSafetyOptions<TError>): Rule<TInput, TError, TContext>;
 /**
  * Wraps a rule with debugging capabilities.
+ *
+ * ## Caveats
+ *
+ * - Debug callbacks are executed synchronously and may impact performance
+ * - Errors thrown synchronously in callbacks propagate and can mask rule errors.
+ *   Return values are not awaited, so an async callback's rejection is not
+ *   handled (it does not propagate or reach \`onError\`)
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error
  * @template TContext - The type of the context object
  * @param rule - The rule to wrap with debug capabilities
- * @param options - Debug configuration or simple name string
- * @param options.name - Name for the debug output
- * @param options.onStart - Callback when rule starts executing
- * @param options.onEnd - Callback when rule completes successfully
- * @param options.onError - Callback when rule throws an error
+ * @param options - Name and callbacks (see {@link DebugOptions}), or only the
+ *   name as a string
  * @returns A new rule with debug capabilities
  * @example
  * const rule = withDebug(expensiveValidation, {
  *   name: "Expensive Validation",
  *   onStart: (input) => console.log(\`Starting with input: \${input}\`),
- *   onEnd: (input, result, ctx, { duration }) => {
- *     console.log(\`Completed in \${duration}ms\`);
+ *   onEnd: (input, result, ctx, meta) => {
+ *     console.log(\`Completed in \${meta?.duration}ms\`);
  *   }
  * });
- * @caveats
- * - Debug callbacks are executed synchronously and may impact performance
- * - Errors in callbacks will propagate and potentially mask rule errors
  */
 export declare const withDebug: <TInput, TError, TContext>(rule: Rule<TInput, TError, TContext>, options: DebugOptions<TInput, TError, TContext> | string) => Rule<TInput, TError, TContext>;
 /**
  * Creates a memoized version of a rule that caches results based on input keys.
+ *
+ * ## Caveats
+ *
+ * - The cache key is exactly what \`keyFn\` returns: a key that ignores context
+ *   shares entries across contexts, so a result cached for one user can be served
+ *   to another. Key by context whenever the result depends on it
+ * - Build keys unambiguously: joining values with a separator (\`\${a}:\${b}\`) can make
+ *   different callers produce the same key; serialize them (\`JSON.stringify([a, b])\` is safe for string IDs).
+ *   \`undefined\` and \`null\` serialize alike, so encode missing values explicitly
+ *   when they change the result
+ * - Cache cleanup happens during rule execution
+ * - Rejected promises and caught failures (results carrying \`caughtCause\`, i.e.
+ *   outages) are evicted once they settle, so the next call recomputes; callers
+ *   already waiting still get them. Business failures are cached like passes
+ * - Cached results, passes and business failures alike, expire after \`ttl\`
+ * - Each call to withMemoize creates its own cache; it is not shared across memoized rules
+ * - Entries are evicted oldest-inserted first (FIFO) once maxSize is reached; hits do not refresh recency
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error (defaults to string)
  * @template TContext - The type of the context object (optional)
@@ -567,13 +614,9 @@ export declare const withDebug: <TInput, TError, TContext>(rule: Rule<TInput, TE
  * @param keyFn - Function that generates a cache key from the input and, optionally,
  *   the context. Include every piece of context the verdict depends on (user,
  *   tenant, permissions); otherwise one caller can be served another caller's result
- * @param options - Memoization and safety options
- * @param options.ttl - Time-to-live for cache entries in milliseconds
- * @param options.maxSize - Maximum number of entries to keep in cache
- * @param options.errorHandlingMode - Determines how errors are handled:
- *   - 'safe': (default) Converts thrown errors to validation failures
- *   - 'unsafe': Lets errors propagate (use only in performance-critical paths)
- * @param options.errorTransform - Custom transformation for caught errors
+ * @param options - Error handling (see {@link RuleSafetyOptions}), plus
+ *   \`ttl\`, how long a result stays cached in milliseconds, and \`maxSize\`, the
+ *   entry limit
  * @returns A memoized version of the rule
  * @example
  * const memoizedRule = withMemoize(
@@ -587,58 +630,64 @@ export declare const withDebug: <TInput, TError, TContext>(rule: Rule<TInput, TE
  *   permissionRule,
  *   (input, context) => JSON.stringify([context?.userId, input.id])
  * );
- * @caveats
- * - The cache key is exactly what \`keyFn\` returns: a key that ignores context
- *   shares entries across contexts, so a result cached for one user can be served
- *   to another. Key by context whenever the result depends on it
- * - Build keys unambiguously: joining values with a separator (\`\${a}:\${b}\`) can make
- *   different callers produce the same key; serialize them (\`JSON.stringify([a, b])\`)
- * - Cache cleanup happens during rule execution
- * - Rejected promises and caught failures (results carrying \`caughtCause\`, i.e.
- *   outages) are evicted once they settle, so the next call recomputes; callers
- *   already waiting still get them. Business failures are cached like passes
- * - Successful results obey TTL rules
- * - Each call to withMemoize creates its own cache; it is not shared across memoized rules
- * - Entries are evicted oldest-inserted first (FIFO) once maxSize is reached; hits do not refresh recency
  */
 export declare const withMemoize: <TInput, TError = string, TContext = unknown>(rule: Rule<TInput, TError, TContext>, keyFn: (input: TInput, context?: TContext) => string, options?: {
+  /**
+   * How long a cached result stays valid, in milliseconds. Without it, or
+   * with \`0\`, entries do not expire.
+   */
   ttl?: number;
+  /**
+   * Entry limit. The oldest inserted entry is evicted first. Without it, or
+   * with \`0\`, the cache has no limit.
+   */
   maxSize?: number;
 } & RuleSafetyOptions<TError>) => Rule<TInput, TError, TContext>;
 export type RetryOn = "failed" | "thrown" | "both";
 export type RetryStrategy = "fixed" | "linear" | "exponential" | ((attempt: number) => number);
+/**
+ * Retry settings for {@link withRetry}.
+ *
+ * @template TError - The type of the error
+ * @interface
+ */
 type WithRetryOptions<TError> = {
+  /**
+   * Maximum number of calls to the rule, the first one included. Defaults to 3.
+   * Below 1, the rule is never called and the result is a failure whose error
+   * is \`"MAX_RETRIES_EXCEEDED"\`, or \`undefined\` with \`onExhausted: "last-error"\`.
+   */
   attempts?: number;
+  /**
+   * Base delay between attempts, in milliseconds. Defaults to 100. \`0\` skips
+   * the wait, including one from a custom \`retryStrategy\`.
+   */
   delayMs?: number;
+  /**
+   * How long each wait is. \`"fixed"\` (default) waits \`delayMs\`, \`"linear"\`
+   * waits \`delayMs * attempt\`, and \`"exponential"\` waits
+   * \`delayMs * 2 ** (attempt - 1)\`. A function receives the number of the
+   * attempt that just failed and returns the delay in milliseconds.
+   */
   retryStrategy?: RetryStrategy;
+  /**
+   * Return \`false\` to stop and return the current failure. Receives the failed
+   * result's \`error\` for a business failure, or the thrown value or
+   * \`caughtCause\` otherwise, then the number of the attempt that just failed.
+   */
   shouldRetry?: (error: TError | unknown, attempt: number) => boolean;
+  /**
+   * Which failures to retry: \`"failed"\` (business failures), \`"thrown"\`
+   * (exceptions and caught failures, i.e. results carrying \`caughtCause\`), or
+   * \`"both"\` (default).
+   */
   retryOn?: RetryOn;
 };
 /**
  * Wraps a rule with retry logic for handling transient failures.
- * @template TInput - The type of the input to validate
- * @template TError - The type of the error (defaults to string)
- * @template TContext - The type of the context object (optional)
- * @param rule - The rule to wrap with retry logic
- * @param options - Retry configuration
- * @param options.attempts - Maximum number of attempts (default: 3)
- * @param options.delayMs - Delay between attempts in milliseconds (default: 100)
- * @param options.shouldRetry - Function to determine if a failure should be retried
- * @param options.retryOn - What to retry: "failed" (business failures), "thrown"
- *   (exceptions and caught failures, i.e. results carrying \`caughtCause\`), or
- *   "both" (default). Use \`shouldRetry\` to filter by cause
- * @param options.onExhausted - What to return when every attempt fails:
- *   "max-retries" (default) returns "MAX_RETRIES_EXCEEDED"; "last-error"
- *   returns the final error unchanged and keeps the error type as \`TError\`
- * @returns A new rule with retry capability
- * @example
- * const rule = withRetry(apiCheckRule, {
- *   attempts: 5,
- *   delayMs: 500,
- *   shouldRetry: (error) => error.statusCode === 503,
- *   onExhausted: "last-error"
- * });
- * @caveats
+ *
+ * ## Caveats
+ *
  * - Retries both failed RuleResults and thrown exceptions by default
  * - A business failure (\`fail(...)\`) is a deliberate decision, not a transient
  *   fault: do not retry policy decisions. Use \`retryOn: "thrown"\` for guardrails
@@ -654,6 +703,26 @@ type WithRetryOptions<TError> = {
  * - With "last-error" the final error may be a thrown value, as with \`shouldRetry\`
  * - The final failure keeps the last attempt's \`caughtCause\` when that attempt
  *   was thrown or caught
+ *
+ * @template TInput - The type of the input to validate
+ * @template TError - The type of the error (defaults to string)
+ * @template TContext - The type of the context object (optional)
+ * @param rule - The rule to wrap with retry logic
+ * @param options - Retry settings: \`attempts\` (default 3), \`delayMs\` (default
+ *   100), \`retryStrategy\`, \`shouldRetry\` and \`retryOn\` (default \`"both"\`), plus
+ *   \`onExhausted\`, what to return when every attempt fails. \`"max-retries"\`
+ *   (default) returns \`"MAX_RETRIES_EXCEEDED"\`; \`"last-error"\` returns the final
+ *   error unchanged and keeps the error type as \`TError\` (\`undefined\` when no
+ *   attempt ran)
+ * @returns A new rule with retry capability
+ * @example
+ * const rule = withRetry(apiCheckRule, {
+ *   attempts: 5,
+ *   delayMs: 500,
+ *   shouldRetry: (error) =>
+ *     (error as { statusCode?: number })?.statusCode === 503,
+ *   onExhausted: "last-error"
+ * });
  */
 export declare function withRetry<TInput, TError = string, TContext = unknown>(rule: Rule<TInput, TError, TContext>, options: WithRetryOptions<TError> & {
   onExhausted: "last-error";
@@ -669,92 +738,97 @@ export declare function withRetry<TInput, TError = string, TContext = unknown>(r
  * A caught failure carries the original error as \`caughtCause\`: the thrown or
  * rejected value, or the \`Error\` built for a malformed or 1.x-shaped result.
  * The rule's own results, including its failures, are returned unchanged.
+ *
+ * ## Caveats
+ *
+ * - \`errorTransform\` must return the rule's error type. To change the type, use
+ *   {@link mapError}
+ * - Doesn't verify error types match TError at runtime
+ *
  * @template TInput - The input type
  * @template TError - The error type (defaults to string)
  * @template TContext - The context type
  * @param rule - The rule to protect
- * @param errorMapper - Optional error transformation logic
+ * @param errorTransform - Optional error transformation logic
  * @returns A protected version of the rule
  * @example
  * // Basic usage with default error handling
  * const safeRule = withSafeError(riskyRule);
  *
- * // With custom error transformation
- * const customSafeRule = withSafeError(riskyRule, e => ({
+ * // With a custom transformation, for a rule whose errors are { code, message }
+ * const customSafeRule = withSafeError(riskyApiRule, e => ({
  *   code: 500,
  *   message: String(e)
  * }));
- *
- * @caveats
- *
- * - Generic parameters must be explicitly set for custom error types
- * - Doesn't verify error types match TError at runtime
  */
 export declare const withSafeError: <TInput, TError = string, TContext = unknown>(rule: Rule<TInput, TError, TContext>, errorTransform?: (error: unknown) => TError) => Rule<TInput, TError, TContext>;
 /**
  * Wraps a predicate function with error handling and type safety.
+ *
+ * ## Caveats
+ *
+ * - Catches both synchronous throws and Promise rejections
+ * - Returns a failed result, with a \`caughtCause\`, when the predicate throws,
+ *   rejects or returns a non-boolean (including \`null\` and \`undefined\`)
+ * - The default transform returns a thrown object (including an \`Error\`)
+ *   unchanged, and turns any other thrown value into a string
+ * - If \`errorTransform\` throws while it handles a thrown value, the returned
+ *   promise rejects
+ *
  * @template TInput - The input type
  * @template TError - The error type (defaults to string)
  * @template TContext - The context type
  * @param predicate - The predicate function to wrap
  * @param errorTransform - Optional function to transform errors
- * @returns A safe predicate that never throws
+ * @returns A safe predicate that returns a failed result instead of throwing
  *
  * @example
  * const safePredicate = withSafePredicate(
  *   (input: string) => input.length > 5,
  *   (err) => \`Predicate failed: \${String(err)}\`
  * );
- *
- *  @caveats
- *  **Error Handling Behavior**:
- * - Will catch both synchronous throws and Promise rejections
- * - Errors in the errorTransform itself will propagate (not caught)
- * - The default transformer converts all errors to strings except Error objects
- *
- *  **Edge Cases**:
- * - Returns failed result for non-boolean returns (including null/undefined)
- * - Returns failed result for Promise<non-boolean> resolutions
- * - Returns failed result for Promise rejections (transformed via errorTransform)
- * - Returns failed result for thrown non-Error values (like \`throw "string"\`)
  */
 export declare const withSafePredicate: <TInput, TError = string, TContext = unknown>(predicate: Predicate<TInput, TContext>, errorTransform?: (error: unknown) => TError) => PredicateSafe<TInput, TError, TContext>;
 /**
  * Creates a rule wrapper that performs side effects without modifying the result.
+ *
+ * ## Caveats
+ *
+ * - Errors in the effect are caught and logged but don't affect rule execution
+ * - Doesn't modify the rule's result
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error (defaults to string)
  * @template TContext - The type of the context object (optional)
  * @param effect - Side effect function receiving input, result and context
- * @param options - Configuration for error handling safety
- * @param options.errorHandlingMode - Determines how errors are handled:
- *   - 'safe': (default) Converts thrown errors to validation failures
- *   - 'unsafe': Lets errors propagate (use only in performance-critical paths)
- * @param options.errorTransform - Custom transformation for caught errors
+ * @param options - Error handling; see {@link RuleSafetyOptions}
  * @returns A function that wraps a rule with the tap effect
  * @example
- * const withLogging = tap((input, result) => {
+ * const withLogging = withTap<string>((input, result) => {
  *   console.log(\`Validation result for \${input}:\`, result);
  * });
  *
  * const rule = withLogging(validateInput);
- * @caveats
- * - Errors in the effect are caught and logged but don't affect rule execution
- * - Doesn't modify the rule's result
  */
 export declare const withTap: <TInput, TError = string, TContext = unknown>(effect: (input: TInput, result: RuleResult<TError>, context?: TContext) => Promise<void> | void, options?: RuleSafetyOptions<TError>) => ((rule: Rule<TInput, TError, TContext>) => Rule<TInput, TError, TContext>);
 /**
  * Wraps a rule with timeout functionality.
+ *
+ * ## Caveats
+ *
+ * - The original rule's execution isn't aborted when timeout occurs
+ * - \`timeoutError\` is returned only if the rule has not finished in time. A rule
+ *   that finishes first, passing or failing, keeps its own result
+ * - A timeout failure is a caught failure (\`caughtCause\` = \`timeoutError\`), so
+ *   decisions route it to \`onError\`
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error
  * @template TContext - The type of the context object
  * @param rule - The rule to wrap with timeout
  * @param timeoutMs - Timeout duration in milliseconds
  * @param timeoutError - Error to return if timeout occurs
- * @param options - Configuration for error handling safety
- * @param options.errorHandlingMode - Determines how errors are handled:
- *   - 'safe': (default) Converts thrown errors to validation failures
- *   - 'unsafe': Lets errors propagate (use only in performance-critical paths)
- * @param options.errorTransform - Custom transformation for caught errors
+ * @param options - Error handling; see {@link RuleSafetyOptions}
  * @returns A new rule that fails with timeoutError if execution takes longer than timeoutMs
  * @example
  * const rule = withTimeout(
@@ -762,27 +836,23 @@ export declare const withTap: <TInput, TError = string, TContext = unknown>(effe
  *   5000, // 5 seconds
  *   "Request timed out"
  * );
- * @caveats
- * - The original rule's execution isn't aborted when timeout occurs
- * - Only fails if the rule doesn't complete before timeout, not if it fails before timeout
- * - A timeout failure is a caught failure (\`caughtCause\` = \`timeoutError\`), so
- *   decisions route it to \`onError\`; a child that wins is returned unchanged
  */
 export declare const withTimeout: <TInput, TError, TContext>(rule: Rule<TInput, TError, TContext>, timeoutMs: number, timeoutError: TError, options?: RuleSafetyOptions<TError>) => Rule<TInput, TError, TContext>;
 /**
  * Composes multiple rules into a single rule that runs them in right-to-left order (fail-fast).
  * Stops at the first failure and returns the error.
  *
+ * ## Caveats
+ *
+ * - Rules are executed from **right to left**
+ * - Rules are executed sequentially (not in parallel)
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error (defaults to string)
  * @template TContext - The type of the context object (optional)
  * @param rules - Array of rules to compose
- * @param options - Configuration options
- * @param options.cloneContext - Whether to clone the context once per composed invocation (default: false)
- * @param options.errorHandlingMode - Determines how errors are handled:
- *   - 'safe': (default) Converts thrown errors to validation failures
- *   - 'unsafe': Lets errors propagate (use only in performance-critical paths)
- * @param options.errorTransform - Custom transformation for caught errors
+ * @param options - Context cloning and error handling; see
+ *   {@link CompositionOptions}
  * @returns A new rule that composes all input rules
  *
  * @example
@@ -793,22 +863,18 @@ export declare const withTimeout: <TInput, TError, TContext>(rule: Rule<TInput, 
  * ]);
  *
  * const result = await rule(input);
- *
- * @caveats
- * - Rules are executed from **right to left**
- * - Rules are executed sequentially (not in parallel)
- * - Cloning behavior follows this priority:
- *   1. Uses shallowClone if options.shallowClone = true
- *   2. Uses structuredClone if available and options.structuredClone = true
- *   3. Falls back to JSON clone otherwise
  */
 export declare const composeRules: <TInput, TError = string, TContext = unknown>(rules: Rule<TInput, TError, TContext>[], options?: CompositionOptions<TError>) => Rule<TInput, TError, TContext>;
 /**
  * Pipes a value through a series of functions (left-to-right composition).
+ *
+ * ## Caveats
+ *
+ * - Takes up to 10 functions. Passing more is a type error
+ *
  * @template A - The input type
  * @template B - The output type after first function
  * @param value - The initial value
- * @param fns - Functions to apply sequentially
  * @returns The result of applying all functions to the initial value
  * @example
  * const result = pipe(
@@ -817,9 +883,6 @@ export declare const composeRules: <TInput, TError = string, TContext = unknown>
  *   (x) => x + 3,
  *   (x) => \`Result: \${x}\`
  * ); // "Result: 13"
- * @caveats
- * - Currently supports up to 10 functions with proper type inference
- * - For more functions, type information will be lost
  */
 export declare function pipe<A>(value: A): A;
 export declare function pipe<A, B>(value: A, fn1: (arg: A) => B): B;
@@ -835,16 +898,18 @@ export declare function pipe<A, B, C, D, E, F, G, H, I, J, K>(value: A, fn1: (ar
 /**
  * Pipes multiple rules into a single rule that runs them sequentially (fail-fast).
  * Stops at the first failure and returns the error.
+ *
+ * ## Caveats
+ *
+ * - Rules are executed from left to right
+ * - Rules are executed in sequence, not in parallel
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error (defaults to string)
  * @template TContext - The type of the context object (optional)
  * @param rules - Array of rules to compose
- * @param options - Configuration options
- * @param options.cloneContext - Whether to clone the context once per composed invocation (default: false)
- * @param options.errorHandlingMode - Determines how errors are handled:
- *   - 'safe': (default) Converts thrown errors to validation failures
- *   - 'unsafe': Lets errors propagate (use only in performance-critical paths)
- * @param options.errorTransform - Custom transformation for caught errors
+ * @param options - Context cloning and error handling; see
+ *   {@link CompositionOptions}
  * @returns A new rule that pipes all input rules
  * @example
  * const rule = pipeRules([
@@ -854,13 +919,6 @@ export declare function pipe<A, B, C, D, E, F, G, H, I, J, K>(value: A, fn1: (ar
  * ]);
  *
  * const result = await rule("test@example.com");
- * @caveats
- * - Rules are execute from left to right
- * - Rules are executed in sequence, not in parallel
- * - Cloning behavior follows this priority:
- *   1. Uses shallowClone if options.shallowClone = true
- *   2. Uses structuredClone if available and options.structuredClone = true
- *   3. Falls back to JSON clone otherwise
  */
 export declare const pipeRules: <TInput, TError = string, TContext = unknown>(rules: Rule<TInput, TError, TContext>[], options?: CompositionOptions<TError>) => Rule<TInput, TError, TContext>;
 /** A declared outcome (constant decision) or a decision to run. */
@@ -1176,14 +1234,16 @@ type RuleGraph = {
  * forwards its arguments and result as-is, and the function you pass in is
  * not modified.
  *
+ * ## Caveats
+ *
+ * - A named rule is described as a single box, even if it was built from
+ *   combinators. Use that to collapse a sub-pipeline in a diagram.
+ * - The wrapper adds one function call per invocation.
+ *
  * @example
  * const adult = named("Is adult", (user: User) => user.age >= 18);
  * const minAge = (years: number) =>
  *   named(\`Min age \${years}\`, ageRule(years), { params: { years } });
- * @caveats
- * - A named rule is described as a single box, even if it was built from
- *   combinators. Use that to collapse a sub-pipeline in a diagram.
- * - The wrapper adds one function call per invocation.
  */
 export declare const named: <F extends Fn>(name: string, fn: F, options?: {
   params?: Record<string, unknown>;
@@ -1194,21 +1254,25 @@ export declare const named: <F extends Fn>(name: string, fn: F, options?: {
  * Rules built with this package's combinators are described structurally; any
  * other function (including your own wrappers) is a single leaf rule.
  *
+ * ## Caveats
+ *
+ * - Nothing is executed: rules, predicates and accessors are never called.
+ * - Anonymous functions are labelled \`rule #n\`; use \`named\` for a real name.
+ *
  * @example
  * const graph = toGraph(pipeRules([hasItems, withinLimit]));
  * // { version: 2, root: { kind: "sequence", steps: [...] } }
- * @caveats
- * - Nothing is executed: rules, predicates and accessors are never called.
- * - Anonymous functions are labelled \`rule #n\`; use \`named\` for a real name.
  */
 export declare function toGraph<TInput, TError, TContext>(rule: Rule<TInput, TError, TContext>): RuleGraph;
 /**
  * Describes a decision as a JSON-serializable graph, without running it.
  *
+ * ## Caveats
+ *
+ * - Nothing is executed: decisions, predicates and selectors are never called.
+ *
  * @example
  * const graph = toGraph(credit.ifElse(isHighRisk, declined, approved));
- * @caveats
- * - Nothing is executed: decisions, predicates and selectors are never called.
  */
 export declare function toGraph<TInput, O extends string, TContext>(decision: Decision<TInput, O, TContext>): RuleGraph;
 /**
@@ -1224,6 +1288,14 @@ export declare function toGraph<TInput, O extends string, TContext>(decision: De
 export declare const hasContext: <T>(ctx: T | undefined) => ctx is T;
 /**
  * Creates a rule that requires specific context to be present.
+ *
+ * ## Caveats
+ *
+ * - Fails immediately if context check fails
+ * - Without \`contextCheck\`, only checks that the context is not \`undefined\`
+ *   (\`null\` reaches the rule). Supply a type guard when the rule depends on
+ *   fields of the context
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error
  * @template TContext - The base context type
@@ -1238,9 +1310,6 @@ export declare const hasContext: <T>(ctx: T | undefined) => ctx is T;
  *   (input, context: AdminContext) => { ... },
  *   (ctx): ctx is AdminContext => ctx?.role === "admin"
  * );
- * @caveats
- * - Fails immediately if context check fails
- * - Provides type safety for context requirements
  */
 export declare const requireContextRule: <TInput, TError, TContext, TRequiredContext extends TContext>(error: TError, rule: (input: TInput, context: TRequiredContext) => Promise<RuleResult<TError>> | RuleResult<TError>, contextCheck?: (context: TContext | undefined) => context is TRequiredContext) => Rule<TInput, TError, TContext>;
 /**
@@ -1259,6 +1328,14 @@ await userRule("action", { userId: "admin" }); // passes
  */
 /**
  * Creates a rule that loads context lazily before execution.
+ *
+ * ## Caveats
+ *
+ * - Context loading failures, and throws or rejections from the rule, become
+ *   caught failures. The \`error\` is the thrown \`Error\`'s message, or \`"Context
+ *   loading failed"\` for any other value, and \`caughtCause\` is the thrown value
+ * - The loader is called for every rule execution
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error
  * @template TContext - The type of the context object
@@ -1270,10 +1347,6 @@ await userRule("action", { userId: "admin" }); // passes
  *   async (userId) => await loadUserContext(userId),
  *   validateUser
  * );
- * @caveats
- * - Context loading failures, and throws or rejections from the rule, become
- *   caught failures: the message as \`error\`, the thrown value as \`caughtCause\`
- * - The loader is called for every rule execution
  */
 export declare const withLazyContext: <TInput, TError, TContext>(loader: (input: TInput) => Promise<TContext> | TContext, rule: Rule<TInput, TError, TContext>) => Rule<TInput, TError>;
 /**
@@ -1308,18 +1381,10 @@ export type { CompositionOptions, DebugOptions, Decision, DecisionResult, GraphN
 import { i as RuleResult, n as Decision, r as DecisionResult, t as Rule } from "./rule-[hash].js";
 type Prettify<T> = { [K in keyof T]: T[K]; } & {};
 /**
- * Configuration options for error handling behavior in rule combinators
+ * Error handling options for combinators that run other rules.
+ *
  * @template TError - The type of the error that will be caught and transformed (when safe)
- *
- * @property errorHandlingMode - Determines how the combinator handles thrown errors
- *   - "safe": (default) Catches errors and converts them to failed RuleResults
- *   - "unsafe": Lets errors propagate normally (for performance-critical cases)
- *
- * @property errorTransform - Optional custom error transformation function
- *   Allows customizing how thrown errors are converted to the rule's error
- *   type. Only valid when errorHandlingMode is "safe" (or omitted); combining
- *   it with "unsafe" is a compile error because the transform would never run.
- *
+ * @interface
  * @example
  * // Basic usage with default safe handling
  * const rule = every([rule1, rule2], { errorHandlingMode: "safe" });
@@ -1339,61 +1404,88 @@ type Prettify<T> = { [K in keyof T]: T[K]; } & {};
  * });
  */
 type RuleSafetyOptions<TError = unknown> = {
+  /**
+   * What happens when a rule throws or rejects. \`"safe"\` (default) turns it
+   * into a failed result that keeps the thrown value as \`caughtCause\`.
+   * \`"unsafe"\` lets it propagate.
+   */
   errorHandlingMode?: "safe";
+  /**
+   * Builds the \`error\` of a caught failure from the thrown value, or from
+   * the \`Error\` created for a rule that returns an invalid result. Without
+   * it, a thrown object (including an \`Error\`) is used as is, and any other
+   * value becomes a string. Not allowed with
+   * \`errorHandlingMode: "unsafe"\`, where it would never run.
+   */
   errorTransform?: (error: unknown) => TError;
 } | {
   errorHandlingMode: "unsafe";
   errorTransform?: never;
 };
 /**
- * Options for rule composition functions.
- * @property cloneContext - Whether to clone the context once per composed invocation
- * @property cloneStrategy - Which strategy to use when cloning the context
- * @property errorHandlingMode - Determines how the combinator handles thrown errors
- *   - "safe": (default) Catches errors and converts them to failed RuleResults
- *   - "unsafe": Lets errors propagate normally (for performance-critical cases)
+ * Options for the functions that compose a list of rules into one rule.
  *
- * @property errorTransform - Optional custom error transformation function
- *   Allows customizing how thrown errors are converted to the rule's error
- *   type. Only valid when errorHandlingMode is "safe" (or omitted).
+ * ## Caveats
  *
+ * - All the rules in one call of the composed rule share the same clone.
+ * - JSON cloning keeps only what JSON can hold: a \`Date\` becomes a string, a
+ *   \`Map\` or \`Set\` becomes \`{}\`, and functions are dropped.
+ * - A shallow clone drops the prototype, so a class instance loses its
+ *   prototype methods.
+ * - A context that JSON cloning cannot serialize, such as a circular reference
+ *   or a \`BigInt\`, logs a warning and becomes \`{}\`.
+ * - JSON and shallow cloning turn a falsy context, such as \`undefined\` or
+ *   \`null\`, into \`{}\`. \`structuredClone\` leaves it unchanged.
+ * - \`structuredClone\` throws on values it cannot copy, such as functions. The
+ *   composed rule then rejects, even in safe mode.
  *
- *  @warn
- * - Cloning behavior follows this priority:
- *   1. Uses shallowClone if options.cloneStrategy = "shallow"
- *   2. Uses structuredClone if available and options.cloneStrategy = "structured"
- *   3. Falls back to JSON clone otherwise
- * - structuredClone requires Node 17+ or modern browsers
- * - JSON clone will lose special types (Date, Map, etc.)
- * - All clones convert undefined/null to empty object {}
- * - Circular references fail silently in JSON clone mode
+ * @template TError - The type of the error (defaults to string)
+ * @interface
  */
 type CompositionOptions<TError = string> = Prettify<{
+  /**
+   * Whether to clone the context once per call of the composed rule.
+   * Defaults to \`false\`, so rules receive the caller's own object.
+   */
   cloneContext?: boolean;
+  /**
+   * How to clone the context when \`cloneContext\` is \`true\`:
+   *
+   * - \`"json"\` (default): a round trip through JSON
+   * - \`"shallow"\`: copies the top level only, so nested objects stay shared
+   * - \`"structured"\`: \`structuredClone\`, or JSON where it is not available
+   */
   cloneStrategy?: "shallow" | "json" | "structured";
 } & RuleSafetyOptions<TError>>;
 /**
  * Configuration options for debug functionality.
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error
  * @template TContext - The type of the context object
- * @property name - Unique identifier for the rule
- * @property onStart - Called before rule execution
- * @property onEnd - Called after rule completes
- * @property onError - Called when rule throws
+ * @interface
  */
 type DebugOptions<TInput, TError, TContext> = {
-  /** Unique identifier for the rule */
+  /**
+   * Name reported as \`meta.ruleName\` and shown in diagrams. Without it,
+   * \`meta.ruleName\` is the wrapped function's name, or \`"anonymous_rule"\`.
+   */
   name?: string;
   /** Called before rule execution */
   onStart?: (input: TInput, context?: TContext) => void;
-  /** Called after rule completes */
+  /**
+   * Called when the rule returns a result, passed or failed. Not called when
+   * the rule throws. \`meta.duration\` is in milliseconds.
+   */
   onEnd?: (input: TInput, result: RuleResult<TError>, context?: TContext, meta?: {
     ruleName: string;
     duration: number;
     startTime: number;
   }) => void;
-  /** Called when rule throws */
+  /**
+   * Called when the rule, \`onStart\` or \`onEnd\` throws. The error is then
+   * rethrown.
+   */
   onError?: (error: unknown, input: TInput, context?: TContext, duration?: number) => void;
 };
 /**
@@ -1466,17 +1558,19 @@ type Resolver<O extends string> = {
 };
 /**
  * Composes multiple rules into a single rule that runs them all and collects all errors.
+ *
+ * ## Caveats
+ *
+ * - Rules are executed in parallel (using Promise.all)
+ * - A returned failure does not stop the other rules. In unsafe mode, a
+ *   synchronous throw from a rule can stop later rules from starting
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error (defaults to string)
  * @template TContext - The type of the context object (optional)
  * @param rules - Array of rules to compose
- * @param options - Configuration options
- * @param options.cloneContext - Whether to clone the context once per composed invocation (default: false)
- * @param options.cloneStrategy -Which strategy to use when cloning the context
- * @param options.errorHandlingMode - Determines how errors are handled:
- *   - 'safe': (default) Converts thrown errors to validation failures
- *   - 'unsafe': Lets errors propagate (use only in performance-critical paths)
- * @param options.errorTransform - Custom transformation for caught errors
+ * @param options - Context cloning and error handling; see
+ *   {@link CompositionOptions}
  * @returns A new rule that returns all errors from all failing rules
  * @example
  * const rule = every([
@@ -1489,24 +1583,13 @@ type Resolver<O extends string> = {
  * if (result.outcome === "failed") {
  *   console.log(result.error); // Array of all errors
  * }
- * @caveats
- * - Rules are executed in parallel (using Promise.all)
- * - All rules are executed even if some fail
- * - Cloning behavior follows this priority:
- *   1. Uses shallowClone if options.shallowClone = true
- *   2. Uses structuredClone if available and options.structuredClone = true
- *   3. Falls back to JSON clone otherwise
  */
 export declare const every: <TInput, TError = string, TContext = unknown>(rules: Rule<TInput, TError, TContext>[], options?: CompositionOptions<TError>) => Rule<TInput, TError[], TContext>;
 /**
- * Configuration options for error handling behavior in rule combinators
- * @template TError - The type of the error that will be caught and transformed (when safe)
+ * Error handling options for the predicate of a conditional combinator.
  *
- *
- * @property predicateErrorTransform - Optional custom error transformation function
- *   Allows customizing how thrown errors are converted to the rule's error
- *   type. Only valid when errorHandlingMode is "safe" (or omitted).
- *
+ * @template TError - The type of the error that will be caught and transformed
+ * @interface
  *
  * @example
  * // Custom error transformation
@@ -1515,14 +1598,21 @@ export declare const every: <TInput, TError = string, TContext = unknown>(rules:
  *   validateAdultAccount,
  *   validateMinorAccount,
  *   {
- *      predicateErrorTransform: (err) => ({
- *           code: 500,
- *           message: String(err)
- *       })
- *    }
+ *     predicateErrorTransform: (err) => ({
+ *       code: 500,
+ *       message: String(err)
+ *     })
+ *   }
  * );
  */
 type PredicateSafetyOptions<TError = unknown> = {
+  /**
+   * Builds the \`error\` of the failed result when the predicate throws, rejects
+   * or returns a non-boolean. Without it, a thrown object (including an
+   * \`Error\`) is used as is, and any other value becomes a string. Predicate
+   * failures are caught in both error handling modes, and \`errorTransform\` does
+   * not apply to them.
+   */
   predicateErrorTransform?: (error: unknown) => TError;
 };
 type SafetyOptions<TError = unknown> = Prettify<RuleSafetyOptions<TError> & PredicateSafetyOptions<TError>>;
@@ -1534,12 +1624,10 @@ type SafetyOptions<TError = unknown> = Prettify<RuleSafetyOptions<TError> & Pred
  * @param predicate - Function that determines which rule to execute
  * @param ifRule - Rule to execute when predicate returns true
  * @param elseRule - Rule to execute when predicate returns false (optional)
- * @param options - Configuration for error handling and predicate safety
- * @param options.errorHandlingMode - Determines how errors are handled:
- *   - 'safe': (default) Converts thrown errors to validation failures
- *   - 'unsafe': Lets errors propagate (use only in performance-critical paths)
- * @param options.errorTransform - Custom transformation for caught errors
- * @param options.predicateErrorTransform - Special error handler for predicate failures
+ * @param options - Error handling for the rule (see
+ *   {@link RuleSafetyOptions}), plus \`predicateErrorTransform\`, which builds
+ *   the error when the predicate throws, rejects or returns a non-boolean.
+ *   Predicate failures are caught in both error handling modes
  * @returns A new rule that conditionally executes one of two rules
  * @example
  * const rule = ifElse(
@@ -1557,6 +1645,16 @@ type SafetyOptions<TError = unknown> = Prettify<RuleSafetyOptions<TError> & Pred
 export declare const ifElse: <TInput, TError = string, TContext = unknown>(predicate: Predicate<TInput, TContext>, ifRule: Rule<TInput, TError, TContext>, elseRule?: Rule<TInput, TError, TContext>, options?: SafetyOptions<TError>) => Rule<TInput, TError, TContext>;
 /**
  * Pattern-matching combinator that selects a rule based on a key extracted from input.
+ *
+ * ## Caveats
+ *
+ * - The accessor function should return a primitive value (string/number/symbol)
+ * - If no matching case is found and no default is provided, the rule fails with
+ *   the string \`No matching rule for key: <key>\`, even when \`TError\` is a custom
+ *   type
+ * - All case rules must have compatible input/context types
+ * - For conditional branching (true/false), consider using {@link ifElse} instead
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error (defaults to string)
  * @template TContext - The type of the context object (optional)
@@ -1564,11 +1662,7 @@ export declare const ifElse: <TInput, TError = string, TContext = unknown>(predi
  * @param accessor - Function that extracts the match key from input
  * @param cases - Object mapping keys to their corresponding rules
  * @param defaultCase - Optional default rule or error when no match is found
- * @param options - Configuration for error handling safety
- * @param options.errorHandlingMode - Determines how errors are handled:
- *   - 'safe': (default) Converts thrown errors to validation failures
- *   - 'unsafe': Lets errors propagate (use only in performance-critical paths)
- * @param options.errorTransform - Custom transformation for caught errors
+ * @param options - Error handling; see {@link RuleSafetyOptions}
  * @returns A new rule that executes the matching case's rule
  * @example
  * // Basic usage with string error type
@@ -1604,14 +1698,6 @@ export declare const ifElse: <TInput, TError = string, TContext = unknown>(predi
  *   },
  *   validateGenericProduct
  * );
- *
- * @caveats
- * - The accessor function should return a primitive value (string/number/symbol)
- * - If no matching case is found and no default is provided, returns a failed result with:
- *   - A string error when TError is string (default)
- *   - A type-asserted error when TError is custom (may require type casting)
- * - All case rules must have compatible input/context types
- * - For conditional branching (true/false), consider using \`branch\` instead
  */
 export declare const match: <TInput, TError = string, TContext = unknown, TKey extends string | number | symbol = string>(accessor: (input: TInput, context?: TContext) => TKey | Promise<TKey>, cases: Record<TKey, Rule<TInput, TError, TContext>>, defaultCase?: Rule<TInput, TError, TContext> | TError, options?: RuleSafetyOptions<TError>) => Rule<TInput, TError, TContext>;
 /**
@@ -1619,95 +1705,97 @@ export declare const match: <TInput, TError = string, TContext = unknown, TKey e
  * unmarked failure produces \`pass()\`. A caught failure (one with a
  * \`caughtCause\`, such as a throw caught by the default safe mode) is returned
  * as the same object, preserving its \`error\` and \`caughtCause\`.
+ *
+ * ## Caveats
+ *
+ * - The default safety transform can preserve a thrown \`Error\` even when
+ *   \`TError\` is \`string\`. To control the payload of a caught failure, supply
+ *   \`errorTransform\` at the point that catches the exception. A caught
+ *   failure keeps its original payload; an unmarked failure returned by the
+ *   child is replaced by a pass.
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error (defaults to string)
  * @template TContext - The type of the context object (optional, defaults to unknown)
  * @param rule - The rule to invert
  * @param error - The error to return when original rule passes
- * @param options - Configuration for error handling safety
- * @param options.errorHandlingMode - Determines how errors are handled:
- *   - 'safe': (default) Converts thrown errors to validation failures
- *   - 'unsafe': Lets errors propagate (use only in performance-critical paths)
- * @param options.errorTransform - Custom transformation for caught errors
+ * @param options - Error handling; see {@link RuleSafetyOptions}
  * @returns A new rule with inverted logic
  * @example
  * const isNotAdmin = not(isAdmin, "User must not be admin");
- * @caveats
- * - The default safety transform can preserve a thrown \`Error\` even when
- *   \`TError\` is \`string\`. To control the payload of a caught failure, supply
- *   \`errorTransform\` at the point that catches the exception. A failure
- *   already returned by the child keeps its original payload.
  */
 export declare const not: <TInput, TError = string, TContext = unknown>(rule: Rule<TInput, TError, TContext>, error: TError, options?: RuleSafetyOptions<TError>) => Rule<TInput, TError, TContext>;
 /**
  * Creates a rule that passes if any of the provided rules pass (short-circuiting).
+ *
+ * ## Caveats
+ *
+ * - Rules are executed in sequence until one passes
+ * - Returns all errors if all rules fail
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error (defaults to string)
  * @template TContext - The type of the context object (optional)
  * @param rules - Rules to try (in order)
- * @param options - Configuration for error handling
- * @param options.errorHandlingMode - Determines how errors are handled:
- *   - 'safe': (default) Converts thrown errors to validation failures
- *   - 'unsafe': Lets errors propagate (use only in performance-critical paths)
- * @param options.errorTransform - Custom transformation for caught errors
+ * @param options - Error handling; see {@link RuleSafetyOptions}
  * @returns A rule that passes if any rule passes, or fails with all errors
  * @example
- * const rule = oneOf(
+ * const rule = oneOf([
  *   validateEmail,
  *   validatePhone,
  *   validateUsername
- * );
- * @caveats
- * - Rules are executed in sequence until one passes
- * - Returns all errors if all rules fail
+ * ]);
  */
 export declare const oneOf: <TInput, TError = string, TContext = unknown>(rules: Rule<TInput, TError, TContext>[], options?: RuleSafetyOptions<TError>) => Rule<TInput, TError[], TContext>;
 /**
  * Executes a rule only if the predicate returns false.
+ *
+ * ## Caveats
+ *
+ * - Opposite behavior of \`when\`
+ * - Automatically passes when predicate is true
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error (defaults to string)
  * @template TContext - The type of the context object (optional)
  * @param predicate - Condition to check
  * @param rule - Rule to execute when predicate is false
- * @param options - Configuration for error handling and predicate safety
- * @param options.errorHandlingMode - Determines how errors are handled:
- *   - 'safe': (default) Converts thrown errors to validation failures
- *   - 'unsafe': Lets errors propagate (use only in performance-critical paths)
- * @param options.errorTransform - Custom transformation for caught errors
- * @param options.predicateErrorTransform - Special error handler for predicate failures
+ * @param options - Error handling for the rule (see
+ *   {@link RuleSafetyOptions}), plus \`predicateErrorTransform\`, which builds
+ *   the error when the predicate throws, rejects or returns a non-boolean.
+ *   Predicate failures are caught in both error handling modes
  * @returns A rule that conditionally executes based on the predicate
  * @example
  * const rule = unless(
  *   (user) => user.isVerified,
  *   requireVerification
  * );
- * @caveats
- * - Opposite behavior of \`when\`
- * - Automatically passes when predicate is true
  */
 export declare const unless: <TInput, TError = string, TContext = unknown>(predicate: Predicate<TInput, TContext>, rule: Rule<TInput, TError, TContext>, options?: SafetyOptions<TError>) => Rule<TInput, TError, TContext>;
 /**
  * Conditionally executes a rule based on a predicate.
- * Similar to branch but without an else case.
+ *
+ * Like {@link ifElse} without an else rule.
+ *
+ * ## Caveats
+ *
+ * - The predicate can be async
+ * - If predicate returns false, the rule automatically passes
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error (defaults to string)
  * @param predicate - Function that determines whether to execute the rule
  * @param rule - Rule to execute when predicate returns true
- * @param options - Configuration for error handling and predicate safety
- * @param options.errorHandlingMode - Determines how errors are handled:
- *   - 'safe': (default) Converts thrown errors to validation failures
- *   - 'unsafe': Lets errors propagate (use only in performance-critical paths)
- * @param options.errorTransform - Custom transformation for caught errors
- * @param options.predicateErrorTransform - Special error handler for predicate failures
+ * @param options - Error handling for the rule (see
+ *   {@link RuleSafetyOptions}), plus \`predicateErrorTransform\`, which builds
+ *   the error when the predicate throws, rejects or returns a non-boolean.
+ *   Predicate failures are caught in both error handling modes
  * @returns A new rule that conditionally executes the input rule
  * @example
  * const rule = when(
  *   (user) => user.role === "admin",
  *   validateAdminPrivileges
  * );
- * @caveats
- * - The predicate can be async
- * - If predicate returns false, the rule automatically passes
  */
 export declare const when: <TInput, TError = string, TContext = unknown>(predicate: Predicate<TInput, TContext>, rule: Rule<TInput, TError, TContext>, options?: SafetyOptions<TError>) => Rule<TInput, TError, TContext>;
 /**
@@ -1717,12 +1805,9 @@ export declare const when: <TInput, TError = string, TContext = unknown>(predica
  * @template TContext - Context type
  * @param mainRule - Primary rule to execute first
  * @param fallbackRule - Rule to execute if main rule fails
- * @param options - Configuration options
- * @param options.onlyFallbackOn - Predicate to conditionally enable fallback
- * @param options.errorHandlingMode - Determines how errors are handled:
- *   - 'safe': (default) Converts thrown errors to validation failures
- *   - 'unsafe': Lets errors propagate (use only in performance-critical paths)
- * @param options.errorTransform - Custom transformation for caught errors
+ * @param options - Error handling (see {@link RuleSafetyOptions}), plus
+ *   \`onlyFallbackOn\`, which receives the main rule's error and returns \`false\`
+ *   to keep that failure instead of running the fallback
  * @returns A new composite rule
  * @example
  * const rule = withFallback(
@@ -1732,10 +1817,23 @@ export declare const when: <TInput, TError = string, TContext = unknown>(predica
  * );
  */
 export declare const withFallback: <TInput, TError, TContext>(mainRule: Rule<TInput, TError, TContext>, fallbackRule: Rule<TInput, TError, TContext>, options?: RuleSafetyOptions<TError> & {
+  /**
+   * Receives the main rule's failure payload, after any transformation
+   * already applied (a caught failure's payload can differ from its
+   * \`caughtCause\`); return \`false\` to keep that failure instead of running the
+   * fallback. Without it, every failure runs the fallback, caught failures
+   * included.
+   */
   onlyFallbackOn?: (error: TError) => boolean;
 }) => Rule<TInput, TError, TContext>;
 /**
  * Injects a dependency into a rule creation function, returning a configured rule.
+ *
+ * ## Caveats
+ *
+ * - The dependency is injected at rule creation time, not execution time
+ * - The execution context is forwarded to the configured rule
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error
  * @template TDep - The type of the dependency to inject
@@ -1748,13 +1846,19 @@ export declare const withFallback: <TInput, TError, TContext>(mainRule: Rule<TIn
  *   db.exists(input) ? pass() : fail("Not found");
  *
  * const dbRule = inject(database, createDbRule);
- * @caveats
- * - The dependency is injected at rule creation time, not execution time
- * - The execution context is forwarded to the configured rule
  */
 export declare const inject: <TInput, TError, TDep, TContext = unknown>(dependency: TDep, rule: (dep: TDep) => Rule<TInput, TError, TContext>) => Rule<TInput, TError, TContext>;
 /**
  * Transforms the error of a rule using a mapping function.
+ *
+ * ## Caveats
+ *
+ * - The context type of the wrapped rule is preserved and forwarded to it
+ * - Only transforms failed results, passes successful results through unchanged
+ * - The transform function is not called for successful results
+ * - A caught failure (one carrying \`caughtCause\`) keeps its cause by identity;
+ *   only its \`error\` payload is transformed
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The original error type
  * @template TNewError - The new error type
@@ -1773,12 +1877,6 @@ export declare const inject: <TInput, TError, TDep, TContext = unknown>(dependen
  *   stringErrorRule,
  *   (error) => error.length // Convert string error to number
  * );
- * @caveats
- * - The context type of the wrapped rule is preserved and forwarded to it
- * - Only transforms failed results, passes successful results through unchanged
- * - The transform function is not called for successful results
- * - A caught failure (one carrying \`caughtCause\`) keeps its cause by identity;
- *   only its \`error\` payload is transformed
  */
 export declare const mapError: <TInput, TError, TNewError, TContext = unknown>(rule: Rule<TInput, TError, TContext>, transform: (error: TError) => TNewError) => Rule<TInput, TNewError, TContext>;
 /**
@@ -1797,6 +1895,25 @@ export declare const mapError: <TInput, TError, TNewError, TContext = unknown>(r
 export declare const tap: <TInput, TError = string, TContext = unknown>(effect: (input: TInput, context?: TContext) => Promise<void> | void) => Rule<TInput, TError, TContext>;
 /**
  * Creates a rule that extracts a value using a getter function and validates it.
+ *
+ * ## Caveats
+ *
+ * **Null/Undefined Handling**:
+ *
+ * - The getter function should handle optional properties (use optional chaining)
+ * - If getter returns undefined and no default is provided, the rule fails with
+ *   the string \`"Missing required value"\`
+ * - \`null\` is not replaced by the default: the rule receives it
+ *
+ * **Type Safety**:
+ *
+ * - The getter, the rule and \`defaultValue\` share one value type: the rule must
+ *   accept both the getter's defined values and \`defaultValue\`
+ *
+ * **Default Values**:
+ *
+ * - Defaults are applied before rule execution (the rule sees the default value)
+ *
  * @template TInput - The type of the input object
  * @template TValue - The type of the extracted value
  * @template TError - The type of the error
@@ -1804,11 +1921,7 @@ export declare const tap: <TInput, TError = string, TContext = unknown>(effect: 
  * @param getter - Function that extracts the value from input
  * @param rule - Rule to apply to the extracted value
  * @param defaultValue - Optional default value if getter returns undefined
- * @param options - Configuration for error handling safety
- * @param options.errorHandlingMode - Determines how errors are handled:
- *   - 'safe': (default) Converts thrown errors to validation failures
- *   - 'unsafe': Lets errors propagate (use only in performance-critical paths)
- * @param options.errorTransform - Custom transformation for caught errors
+ * @param options - Error handling; see {@link RuleSafetyOptions}
  * @returns A new rule that validates the extracted value
  * @example
  * const validateName = validateField(
@@ -1821,48 +1934,55 @@ export declare const tap: <TInput, TError = string, TContext = unknown>(effect: 
  *   (age) => age >= 18 ? pass() : fail('Must be adult'),
  *   18 // default value
  * );
- *
- * @caveats
- * **Null/Undefined Handling**:
- *    - The getter function should handle optional properties (use optional chaining)
- *    - If getter returns undefined and no default is provided, the rule will fail
- *
- *  **Type Safety**:
- *    - The rule's input type must match the getter's return type exactly
- *    - No automatic type narrowing (e.g., string | undefined won't become string even with default)
- *
- *  **Default Values**:
- *    - Defaults are applied before rule execution (the rule sees the default value)
- *    - Default values aren't type-checked against potentially undefined returns
  */
 export declare function validateField<TInput, TValue, TError = string, TContext = unknown>(getter: (input: TInput) => TValue | undefined, rule: Rule<TValue, TError, TContext>, defaultValue?: TValue, options?: RuleSafetyOptions<TError>): Rule<TInput, TError, TContext>;
 /**
  * Wraps a rule with debugging capabilities.
+ *
+ * ## Caveats
+ *
+ * - Debug callbacks are executed synchronously and may impact performance
+ * - Errors thrown synchronously in callbacks propagate and can mask rule errors.
+ *   Return values are not awaited, so an async callback's rejection is not
+ *   handled (it does not propagate or reach \`onError\`)
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error
  * @template TContext - The type of the context object
  * @param rule - The rule to wrap with debug capabilities
- * @param options - Debug configuration or simple name string
- * @param options.name - Name for the debug output
- * @param options.onStart - Callback when rule starts executing
- * @param options.onEnd - Callback when rule completes successfully
- * @param options.onError - Callback when rule throws an error
+ * @param options - Name and callbacks (see {@link DebugOptions}), or only the
+ *   name as a string
  * @returns A new rule with debug capabilities
  * @example
  * const rule = withDebug(expensiveValidation, {
  *   name: "Expensive Validation",
  *   onStart: (input) => console.log(\`Starting with input: \${input}\`),
- *   onEnd: (input, result, ctx, { duration }) => {
- *     console.log(\`Completed in \${duration}ms\`);
+ *   onEnd: (input, result, ctx, meta) => {
+ *     console.log(\`Completed in \${meta?.duration}ms\`);
  *   }
  * });
- * @caveats
- * - Debug callbacks are executed synchronously and may impact performance
- * - Errors in callbacks will propagate and potentially mask rule errors
  */
 export declare const withDebug: <TInput, TError, TContext>(rule: Rule<TInput, TError, TContext>, options: DebugOptions<TInput, TError, TContext> | string) => Rule<TInput, TError, TContext>;
 /**
  * Creates a memoized version of a rule that caches results based on input keys.
+ *
+ * ## Caveats
+ *
+ * - The cache key is exactly what \`keyFn\` returns: a key that ignores context
+ *   shares entries across contexts, so a result cached for one user can be served
+ *   to another. Key by context whenever the result depends on it
+ * - Build keys unambiguously: joining values with a separator (\`\${a}:\${b}\`) can make
+ *   different callers produce the same key; serialize them (\`JSON.stringify([a, b])\` is safe for string IDs).
+ *   \`undefined\` and \`null\` serialize alike, so encode missing values explicitly
+ *   when they change the result
+ * - Cache cleanup happens during rule execution
+ * - Rejected promises and caught failures (results carrying \`caughtCause\`, i.e.
+ *   outages) are evicted once they settle, so the next call recomputes; callers
+ *   already waiting still get them. Business failures are cached like passes
+ * - Cached results, passes and business failures alike, expire after \`ttl\`
+ * - Each call to withMemoize creates its own cache; it is not shared across memoized rules
+ * - Entries are evicted oldest-inserted first (FIFO) once maxSize is reached; hits do not refresh recency
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error (defaults to string)
  * @template TContext - The type of the context object (optional)
@@ -1870,13 +1990,9 @@ export declare const withDebug: <TInput, TError, TContext>(rule: Rule<TInput, TE
  * @param keyFn - Function that generates a cache key from the input and, optionally,
  *   the context. Include every piece of context the verdict depends on (user,
  *   tenant, permissions); otherwise one caller can be served another caller's result
- * @param options - Memoization and safety options
- * @param options.ttl - Time-to-live for cache entries in milliseconds
- * @param options.maxSize - Maximum number of entries to keep in cache
- * @param options.errorHandlingMode - Determines how errors are handled:
- *   - 'safe': (default) Converts thrown errors to validation failures
- *   - 'unsafe': Lets errors propagate (use only in performance-critical paths)
- * @param options.errorTransform - Custom transformation for caught errors
+ * @param options - Error handling (see {@link RuleSafetyOptions}), plus
+ *   \`ttl\`, how long a result stays cached in milliseconds, and \`maxSize\`, the
+ *   entry limit
  * @returns A memoized version of the rule
  * @example
  * const memoizedRule = withMemoize(
@@ -1890,58 +2006,64 @@ export declare const withDebug: <TInput, TError, TContext>(rule: Rule<TInput, TE
  *   permissionRule,
  *   (input, context) => JSON.stringify([context?.userId, input.id])
  * );
- * @caveats
- * - The cache key is exactly what \`keyFn\` returns: a key that ignores context
- *   shares entries across contexts, so a result cached for one user can be served
- *   to another. Key by context whenever the result depends on it
- * - Build keys unambiguously: joining values with a separator (\`\${a}:\${b}\`) can make
- *   different callers produce the same key; serialize them (\`JSON.stringify([a, b])\`)
- * - Cache cleanup happens during rule execution
- * - Rejected promises and caught failures (results carrying \`caughtCause\`, i.e.
- *   outages) are evicted once they settle, so the next call recomputes; callers
- *   already waiting still get them. Business failures are cached like passes
- * - Successful results obey TTL rules
- * - Each call to withMemoize creates its own cache; it is not shared across memoized rules
- * - Entries are evicted oldest-inserted first (FIFO) once maxSize is reached; hits do not refresh recency
  */
 export declare const withMemoize: <TInput, TError = string, TContext = unknown>(rule: Rule<TInput, TError, TContext>, keyFn: (input: TInput, context?: TContext) => string, options?: {
+  /**
+   * How long a cached result stays valid, in milliseconds. Without it, or
+   * with \`0\`, entries do not expire.
+   */
   ttl?: number;
+  /**
+   * Entry limit. The oldest inserted entry is evicted first. Without it, or
+   * with \`0\`, the cache has no limit.
+   */
   maxSize?: number;
 } & RuleSafetyOptions<TError>) => Rule<TInput, TError, TContext>;
 export type RetryOn = "failed" | "thrown" | "both";
 export type RetryStrategy = "fixed" | "linear" | "exponential" | ((attempt: number) => number);
+/**
+ * Retry settings for {@link withRetry}.
+ *
+ * @template TError - The type of the error
+ * @interface
+ */
 type WithRetryOptions<TError> = {
+  /**
+   * Maximum number of calls to the rule, the first one included. Defaults to 3.
+   * Below 1, the rule is never called and the result is a failure whose error
+   * is \`"MAX_RETRIES_EXCEEDED"\`, or \`undefined\` with \`onExhausted: "last-error"\`.
+   */
   attempts?: number;
+  /**
+   * Base delay between attempts, in milliseconds. Defaults to 100. \`0\` skips
+   * the wait, including one from a custom \`retryStrategy\`.
+   */
   delayMs?: number;
+  /**
+   * How long each wait is. \`"fixed"\` (default) waits \`delayMs\`, \`"linear"\`
+   * waits \`delayMs * attempt\`, and \`"exponential"\` waits
+   * \`delayMs * 2 ** (attempt - 1)\`. A function receives the number of the
+   * attempt that just failed and returns the delay in milliseconds.
+   */
   retryStrategy?: RetryStrategy;
+  /**
+   * Return \`false\` to stop and return the current failure. Receives the failed
+   * result's \`error\` for a business failure, or the thrown value or
+   * \`caughtCause\` otherwise, then the number of the attempt that just failed.
+   */
   shouldRetry?: (error: TError | unknown, attempt: number) => boolean;
+  /**
+   * Which failures to retry: \`"failed"\` (business failures), \`"thrown"\`
+   * (exceptions and caught failures, i.e. results carrying \`caughtCause\`), or
+   * \`"both"\` (default).
+   */
   retryOn?: RetryOn;
 };
 /**
  * Wraps a rule with retry logic for handling transient failures.
- * @template TInput - The type of the input to validate
- * @template TError - The type of the error (defaults to string)
- * @template TContext - The type of the context object (optional)
- * @param rule - The rule to wrap with retry logic
- * @param options - Retry configuration
- * @param options.attempts - Maximum number of attempts (default: 3)
- * @param options.delayMs - Delay between attempts in milliseconds (default: 100)
- * @param options.shouldRetry - Function to determine if a failure should be retried
- * @param options.retryOn - What to retry: "failed" (business failures), "thrown"
- *   (exceptions and caught failures, i.e. results carrying \`caughtCause\`), or
- *   "both" (default). Use \`shouldRetry\` to filter by cause
- * @param options.onExhausted - What to return when every attempt fails:
- *   "max-retries" (default) returns "MAX_RETRIES_EXCEEDED"; "last-error"
- *   returns the final error unchanged and keeps the error type as \`TError\`
- * @returns A new rule with retry capability
- * @example
- * const rule = withRetry(apiCheckRule, {
- *   attempts: 5,
- *   delayMs: 500,
- *   shouldRetry: (error) => error.statusCode === 503,
- *   onExhausted: "last-error"
- * });
- * @caveats
+ *
+ * ## Caveats
+ *
  * - Retries both failed RuleResults and thrown exceptions by default
  * - A business failure (\`fail(...)\`) is a deliberate decision, not a transient
  *   fault: do not retry policy decisions. Use \`retryOn: "thrown"\` for guardrails
@@ -1957,6 +2079,26 @@ type WithRetryOptions<TError> = {
  * - With "last-error" the final error may be a thrown value, as with \`shouldRetry\`
  * - The final failure keeps the last attempt's \`caughtCause\` when that attempt
  *   was thrown or caught
+ *
+ * @template TInput - The type of the input to validate
+ * @template TError - The type of the error (defaults to string)
+ * @template TContext - The type of the context object (optional)
+ * @param rule - The rule to wrap with retry logic
+ * @param options - Retry settings: \`attempts\` (default 3), \`delayMs\` (default
+ *   100), \`retryStrategy\`, \`shouldRetry\` and \`retryOn\` (default \`"both"\`), plus
+ *   \`onExhausted\`, what to return when every attempt fails. \`"max-retries"\`
+ *   (default) returns \`"MAX_RETRIES_EXCEEDED"\`; \`"last-error"\` returns the final
+ *   error unchanged and keeps the error type as \`TError\` (\`undefined\` when no
+ *   attempt ran)
+ * @returns A new rule with retry capability
+ * @example
+ * const rule = withRetry(apiCheckRule, {
+ *   attempts: 5,
+ *   delayMs: 500,
+ *   shouldRetry: (error) =>
+ *     (error as { statusCode?: number })?.statusCode === 503,
+ *   onExhausted: "last-error"
+ * });
  */
 export declare function withRetry<TInput, TError = string, TContext = unknown>(rule: Rule<TInput, TError, TContext>, options: WithRetryOptions<TError> & {
   onExhausted: "last-error";
@@ -1972,92 +2114,97 @@ export declare function withRetry<TInput, TError = string, TContext = unknown>(r
  * A caught failure carries the original error as \`caughtCause\`: the thrown or
  * rejected value, or the \`Error\` built for a malformed or 1.x-shaped result.
  * The rule's own results, including its failures, are returned unchanged.
+ *
+ * ## Caveats
+ *
+ * - \`errorTransform\` must return the rule's error type. To change the type, use
+ *   {@link mapError}
+ * - Doesn't verify error types match TError at runtime
+ *
  * @template TInput - The input type
  * @template TError - The error type (defaults to string)
  * @template TContext - The context type
  * @param rule - The rule to protect
- * @param errorMapper - Optional error transformation logic
+ * @param errorTransform - Optional error transformation logic
  * @returns A protected version of the rule
  * @example
  * // Basic usage with default error handling
  * const safeRule = withSafeError(riskyRule);
  *
- * // With custom error transformation
- * const customSafeRule = withSafeError(riskyRule, e => ({
+ * // With a custom transformation, for a rule whose errors are { code, message }
+ * const customSafeRule = withSafeError(riskyApiRule, e => ({
  *   code: 500,
  *   message: String(e)
  * }));
- *
- * @caveats
- *
- * - Generic parameters must be explicitly set for custom error types
- * - Doesn't verify error types match TError at runtime
  */
 export declare const withSafeError: <TInput, TError = string, TContext = unknown>(rule: Rule<TInput, TError, TContext>, errorTransform?: (error: unknown) => TError) => Rule<TInput, TError, TContext>;
 /**
  * Wraps a predicate function with error handling and type safety.
+ *
+ * ## Caveats
+ *
+ * - Catches both synchronous throws and Promise rejections
+ * - Returns a failed result, with a \`caughtCause\`, when the predicate throws,
+ *   rejects or returns a non-boolean (including \`null\` and \`undefined\`)
+ * - The default transform returns a thrown object (including an \`Error\`)
+ *   unchanged, and turns any other thrown value into a string
+ * - If \`errorTransform\` throws while it handles a thrown value, the returned
+ *   promise rejects
+ *
  * @template TInput - The input type
  * @template TError - The error type (defaults to string)
  * @template TContext - The context type
  * @param predicate - The predicate function to wrap
  * @param errorTransform - Optional function to transform errors
- * @returns A safe predicate that never throws
+ * @returns A safe predicate that returns a failed result instead of throwing
  *
  * @example
  * const safePredicate = withSafePredicate(
  *   (input: string) => input.length > 5,
  *   (err) => \`Predicate failed: \${String(err)}\`
  * );
- *
- *  @caveats
- *  **Error Handling Behavior**:
- * - Will catch both synchronous throws and Promise rejections
- * - Errors in the errorTransform itself will propagate (not caught)
- * - The default transformer converts all errors to strings except Error objects
- *
- *  **Edge Cases**:
- * - Returns failed result for non-boolean returns (including null/undefined)
- * - Returns failed result for Promise<non-boolean> resolutions
- * - Returns failed result for Promise rejections (transformed via errorTransform)
- * - Returns failed result for thrown non-Error values (like \`throw "string"\`)
  */
 export declare const withSafePredicate: <TInput, TError = string, TContext = unknown>(predicate: Predicate<TInput, TContext>, errorTransform?: (error: unknown) => TError) => PredicateSafe<TInput, TError, TContext>;
 /**
  * Creates a rule wrapper that performs side effects without modifying the result.
+ *
+ * ## Caveats
+ *
+ * - Errors in the effect are caught and logged but don't affect rule execution
+ * - Doesn't modify the rule's result
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error (defaults to string)
  * @template TContext - The type of the context object (optional)
  * @param effect - Side effect function receiving input, result and context
- * @param options - Configuration for error handling safety
- * @param options.errorHandlingMode - Determines how errors are handled:
- *   - 'safe': (default) Converts thrown errors to validation failures
- *   - 'unsafe': Lets errors propagate (use only in performance-critical paths)
- * @param options.errorTransform - Custom transformation for caught errors
+ * @param options - Error handling; see {@link RuleSafetyOptions}
  * @returns A function that wraps a rule with the tap effect
  * @example
- * const withLogging = tap((input, result) => {
+ * const withLogging = withTap<string>((input, result) => {
  *   console.log(\`Validation result for \${input}:\`, result);
  * });
  *
  * const rule = withLogging(validateInput);
- * @caveats
- * - Errors in the effect are caught and logged but don't affect rule execution
- * - Doesn't modify the rule's result
  */
 export declare const withTap: <TInput, TError = string, TContext = unknown>(effect: (input: TInput, result: RuleResult<TError>, context?: TContext) => Promise<void> | void, options?: RuleSafetyOptions<TError>) => ((rule: Rule<TInput, TError, TContext>) => Rule<TInput, TError, TContext>);
 /**
  * Wraps a rule with timeout functionality.
+ *
+ * ## Caveats
+ *
+ * - The original rule's execution isn't aborted when timeout occurs
+ * - \`timeoutError\` is returned only if the rule has not finished in time. A rule
+ *   that finishes first, passing or failing, keeps its own result
+ * - A timeout failure is a caught failure (\`caughtCause\` = \`timeoutError\`), so
+ *   decisions route it to \`onError\`
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error
  * @template TContext - The type of the context object
  * @param rule - The rule to wrap with timeout
  * @param timeoutMs - Timeout duration in milliseconds
  * @param timeoutError - Error to return if timeout occurs
- * @param options - Configuration for error handling safety
- * @param options.errorHandlingMode - Determines how errors are handled:
- *   - 'safe': (default) Converts thrown errors to validation failures
- *   - 'unsafe': Lets errors propagate (use only in performance-critical paths)
- * @param options.errorTransform - Custom transformation for caught errors
+ * @param options - Error handling; see {@link RuleSafetyOptions}
  * @returns A new rule that fails with timeoutError if execution takes longer than timeoutMs
  * @example
  * const rule = withTimeout(
@@ -2065,27 +2212,23 @@ export declare const withTap: <TInput, TError = string, TContext = unknown>(effe
  *   5000, // 5 seconds
  *   "Request timed out"
  * );
- * @caveats
- * - The original rule's execution isn't aborted when timeout occurs
- * - Only fails if the rule doesn't complete before timeout, not if it fails before timeout
- * - A timeout failure is a caught failure (\`caughtCause\` = \`timeoutError\`), so
- *   decisions route it to \`onError\`; a child that wins is returned unchanged
  */
 export declare const withTimeout: <TInput, TError, TContext>(rule: Rule<TInput, TError, TContext>, timeoutMs: number, timeoutError: TError, options?: RuleSafetyOptions<TError>) => Rule<TInput, TError, TContext>;
 /**
  * Composes multiple rules into a single rule that runs them in right-to-left order (fail-fast).
  * Stops at the first failure and returns the error.
  *
+ * ## Caveats
+ *
+ * - Rules are executed from **right to left**
+ * - Rules are executed sequentially (not in parallel)
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error (defaults to string)
  * @template TContext - The type of the context object (optional)
  * @param rules - Array of rules to compose
- * @param options - Configuration options
- * @param options.cloneContext - Whether to clone the context once per composed invocation (default: false)
- * @param options.errorHandlingMode - Determines how errors are handled:
- *   - 'safe': (default) Converts thrown errors to validation failures
- *   - 'unsafe': Lets errors propagate (use only in performance-critical paths)
- * @param options.errorTransform - Custom transformation for caught errors
+ * @param options - Context cloning and error handling; see
+ *   {@link CompositionOptions}
  * @returns A new rule that composes all input rules
  *
  * @example
@@ -2096,22 +2239,18 @@ export declare const withTimeout: <TInput, TError, TContext>(rule: Rule<TInput, 
  * ]);
  *
  * const result = await rule(input);
- *
- * @caveats
- * - Rules are executed from **right to left**
- * - Rules are executed sequentially (not in parallel)
- * - Cloning behavior follows this priority:
- *   1. Uses shallowClone if options.shallowClone = true
- *   2. Uses structuredClone if available and options.structuredClone = true
- *   3. Falls back to JSON clone otherwise
  */
 export declare const composeRules: <TInput, TError = string, TContext = unknown>(rules: Rule<TInput, TError, TContext>[], options?: CompositionOptions<TError>) => Rule<TInput, TError, TContext>;
 /**
  * Pipes a value through a series of functions (left-to-right composition).
+ *
+ * ## Caveats
+ *
+ * - Takes up to 10 functions. Passing more is a type error
+ *
  * @template A - The input type
  * @template B - The output type after first function
  * @param value - The initial value
- * @param fns - Functions to apply sequentially
  * @returns The result of applying all functions to the initial value
  * @example
  * const result = pipe(
@@ -2120,9 +2259,6 @@ export declare const composeRules: <TInput, TError = string, TContext = unknown>
  *   (x) => x + 3,
  *   (x) => \`Result: \${x}\`
  * ); // "Result: 13"
- * @caveats
- * - Currently supports up to 10 functions with proper type inference
- * - For more functions, type information will be lost
  */
 export declare function pipe<A>(value: A): A;
 export declare function pipe<A, B>(value: A, fn1: (arg: A) => B): B;
@@ -2138,16 +2274,18 @@ export declare function pipe<A, B, C, D, E, F, G, H, I, J, K>(value: A, fn1: (ar
 /**
  * Pipes multiple rules into a single rule that runs them sequentially (fail-fast).
  * Stops at the first failure and returns the error.
+ *
+ * ## Caveats
+ *
+ * - Rules are executed from left to right
+ * - Rules are executed in sequence, not in parallel
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error (defaults to string)
  * @template TContext - The type of the context object (optional)
  * @param rules - Array of rules to compose
- * @param options - Configuration options
- * @param options.cloneContext - Whether to clone the context once per composed invocation (default: false)
- * @param options.errorHandlingMode - Determines how errors are handled:
- *   - 'safe': (default) Converts thrown errors to validation failures
- *   - 'unsafe': Lets errors propagate (use only in performance-critical paths)
- * @param options.errorTransform - Custom transformation for caught errors
+ * @param options - Context cloning and error handling; see
+ *   {@link CompositionOptions}
  * @returns A new rule that pipes all input rules
  * @example
  * const rule = pipeRules([
@@ -2157,13 +2295,6 @@ export declare function pipe<A, B, C, D, E, F, G, H, I, J, K>(value: A, fn1: (ar
  * ]);
  *
  * const result = await rule("test@example.com");
- * @caveats
- * - Rules are execute from left to right
- * - Rules are executed in sequence, not in parallel
- * - Cloning behavior follows this priority:
- *   1. Uses shallowClone if options.shallowClone = true
- *   2. Uses structuredClone if available and options.structuredClone = true
- *   3. Falls back to JSON clone otherwise
  */
 export declare const pipeRules: <TInput, TError = string, TContext = unknown>(rules: Rule<TInput, TError, TContext>[], options?: CompositionOptions<TError>) => Rule<TInput, TError, TContext>;
 /** A declared outcome (constant decision) or a decision to run. */
@@ -2479,14 +2610,16 @@ type RuleGraph = {
  * forwards its arguments and result as-is, and the function you pass in is
  * not modified.
  *
+ * ## Caveats
+ *
+ * - A named rule is described as a single box, even if it was built from
+ *   combinators. Use that to collapse a sub-pipeline in a diagram.
+ * - The wrapper adds one function call per invocation.
+ *
  * @example
  * const adult = named("Is adult", (user: User) => user.age >= 18);
  * const minAge = (years: number) =>
  *   named(\`Min age \${years}\`, ageRule(years), { params: { years } });
- * @caveats
- * - A named rule is described as a single box, even if it was built from
- *   combinators. Use that to collapse a sub-pipeline in a diagram.
- * - The wrapper adds one function call per invocation.
  */
 export declare const named: <F extends Fn>(name: string, fn: F, options?: {
   params?: Record<string, unknown>;
@@ -2497,21 +2630,25 @@ export declare const named: <F extends Fn>(name: string, fn: F, options?: {
  * Rules built with this package's combinators are described structurally; any
  * other function (including your own wrappers) is a single leaf rule.
  *
+ * ## Caveats
+ *
+ * - Nothing is executed: rules, predicates and accessors are never called.
+ * - Anonymous functions are labelled \`rule #n\`; use \`named\` for a real name.
+ *
  * @example
  * const graph = toGraph(pipeRules([hasItems, withinLimit]));
  * // { version: 2, root: { kind: "sequence", steps: [...] } }
- * @caveats
- * - Nothing is executed: rules, predicates and accessors are never called.
- * - Anonymous functions are labelled \`rule #n\`; use \`named\` for a real name.
  */
 export declare function toGraph<TInput, TError, TContext>(rule: Rule<TInput, TError, TContext>): RuleGraph;
 /**
  * Describes a decision as a JSON-serializable graph, without running it.
  *
+ * ## Caveats
+ *
+ * - Nothing is executed: decisions, predicates and selectors are never called.
+ *
  * @example
  * const graph = toGraph(credit.ifElse(isHighRisk, declined, approved));
- * @caveats
- * - Nothing is executed: decisions, predicates and selectors are never called.
  */
 export declare function toGraph<TInput, O extends string, TContext>(decision: Decision<TInput, O, TContext>): RuleGraph;
 /**
@@ -2527,6 +2664,14 @@ export declare function toGraph<TInput, O extends string, TContext>(decision: De
 export declare const hasContext: <T>(ctx: T | undefined) => ctx is T;
 /**
  * Creates a rule that requires specific context to be present.
+ *
+ * ## Caveats
+ *
+ * - Fails immediately if context check fails
+ * - Without \`contextCheck\`, only checks that the context is not \`undefined\`
+ *   (\`null\` reaches the rule). Supply a type guard when the rule depends on
+ *   fields of the context
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error
  * @template TContext - The base context type
@@ -2541,9 +2686,6 @@ export declare const hasContext: <T>(ctx: T | undefined) => ctx is T;
  *   (input, context: AdminContext) => { ... },
  *   (ctx): ctx is AdminContext => ctx?.role === "admin"
  * );
- * @caveats
- * - Fails immediately if context check fails
- * - Provides type safety for context requirements
  */
 export declare const requireContextRule: <TInput, TError, TContext, TRequiredContext extends TContext>(error: TError, rule: (input: TInput, context: TRequiredContext) => Promise<RuleResult<TError>> | RuleResult<TError>, contextCheck?: (context: TContext | undefined) => context is TRequiredContext) => Rule<TInput, TError, TContext>;
 /**
@@ -2562,6 +2704,14 @@ await userRule("action", { userId: "admin" }); // passes
  */
 /**
  * Creates a rule that loads context lazily before execution.
+ *
+ * ## Caveats
+ *
+ * - Context loading failures, and throws or rejections from the rule, become
+ *   caught failures. The \`error\` is the thrown \`Error\`'s message, or \`"Context
+ *   loading failed"\` for any other value, and \`caughtCause\` is the thrown value
+ * - The loader is called for every rule execution
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error
  * @template TContext - The type of the context object
@@ -2573,10 +2723,6 @@ await userRule("action", { userId: "admin" }); // passes
  *   async (userId) => await loadUserContext(userId),
  *   validateUser
  * );
- * @caveats
- * - Context loading failures, and throws or rejections from the rule, become
- *   caught failures: the message as \`error\`, the thrown value as \`caughtCause\`
- * - The loader is called for every rule execution
  */
 export declare const withLazyContext: <TInput, TError, TContext>(loader: (input: TInput) => Promise<TContext> | TContext, rule: Rule<TInput, TError, TContext>) => Rule<TInput, TError>;
 /**
@@ -2625,24 +2771,28 @@ type MermaidOptions = {
  * Draws every node kind. Timeout, retry and memoize show as badges on the
  * wrapped rule; debug, tap and mapError only with \`verbose\`.
  *
+ * ## Caveats
+ *
+ * - Nothing is executed: rules, predicates and accessors are never called.
+ * - Anonymous functions print as \`rule #n\`; use \`named\` for a real name.
+ * - \`failEdges\` defaults to \`false\`; pass \`true\` for dotted edges to \`failed\`.
+ *
  * @example
  * const text = toMermaid(pipeRules([hasItems, withinLimit]), {
  *   direction: "LR",
  *   failEdges: true,
  * });
- * @caveats
- * - Nothing is executed: rules, predicates and accessors are never called.
- * - Anonymous functions print as \`rule #n\`; use \`named\` for a real name.
- * - \`failEdges\` defaults to \`false\`; pass \`true\` for dotted edges to \`failed\`.
  */
 export declare function toMermaid<TInput, TError, TContext>(rule: Rule<TInput, TError, TContext>, options?: MermaidOptions): string;
 /**
  * Renders a decision as Mermaid flowchart source, without running it.
  *
+ * ## Caveats
+ *
+ * - Nothing is executed: decisions, predicates and selectors are never called.
+ *
  * @example
  * const text = toMermaid(credit.ifElse(isHighRisk, declined, approved));
- * @caveats
- * - Nothing is executed: decisions, predicates and selectors are never called.
  */
 export declare function toMermaid<TInput, O extends string, TContext>(decision: Decision<TInput, O, TContext>, options?: MermaidOptions): string;
 export type { MermaidOptions };
@@ -2665,24 +2815,28 @@ type MermaidOptions = {
  * Draws every node kind. Timeout, retry and memoize show as badges on the
  * wrapped rule; debug, tap and mapError only with \`verbose\`.
  *
+ * ## Caveats
+ *
+ * - Nothing is executed: rules, predicates and accessors are never called.
+ * - Anonymous functions print as \`rule #n\`; use \`named\` for a real name.
+ * - \`failEdges\` defaults to \`false\`; pass \`true\` for dotted edges to \`failed\`.
+ *
  * @example
  * const text = toMermaid(pipeRules([hasItems, withinLimit]), {
  *   direction: "LR",
  *   failEdges: true,
  * });
- * @caveats
- * - Nothing is executed: rules, predicates and accessors are never called.
- * - Anonymous functions print as \`rule #n\`; use \`named\` for a real name.
- * - \`failEdges\` defaults to \`false\`; pass \`true\` for dotted edges to \`failed\`.
  */
 export declare function toMermaid<TInput, TError, TContext>(rule: Rule<TInput, TError, TContext>, options?: MermaidOptions): string;
 /**
  * Renders a decision as Mermaid flowchart source, without running it.
  *
+ * ## Caveats
+ *
+ * - Nothing is executed: decisions, predicates and selectors are never called.
+ *
  * @example
  * const text = toMermaid(credit.ifElse(isHighRisk, declined, approved));
- * @caveats
- * - Nothing is executed: decisions, predicates and selectors are never called.
  */
 export declare function toMermaid<TInput, O extends string, TContext>(decision: Decision<TInput, O, TContext>, options?: MermaidOptions): string;
 export type { MermaidOptions };

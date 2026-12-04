@@ -10,26 +10,28 @@ const LEGACY_RESULT_MESSAGE =
  * A caught failure carries the original error as `caughtCause`: the thrown or
  * rejected value, or the `Error` built for a malformed or 1.x-shaped result.
  * The rule's own results, including its failures, are returned unchanged.
+ *
+ * ## Caveats
+ *
+ * - `errorTransform` must return the rule's error type. To change the type, use
+ *   {@link mapError}
+ * - Doesn't verify error types match TError at runtime
+ *
  * @template TInput - The input type
  * @template TError - The error type (defaults to string)
  * @template TContext - The context type
  * @param rule - The rule to protect
- * @param errorMapper - Optional error transformation logic
+ * @param errorTransform - Optional error transformation logic
  * @returns A protected version of the rule
  * @example
  * // Basic usage with default error handling
  * const safeRule = withSafeError(riskyRule);
  *
- * // With custom error transformation
- * const customSafeRule = withSafeError(riskyRule, e => ({
+ * // With a custom transformation, for a rule whose errors are { code, message }
+ * const customSafeRule = withSafeError(riskyApiRule, e => ({
  *   code: 500,
  *   message: String(e)
  * }));
- *
- * @caveats
- *
- * - Generic parameters must be explicitly set for custom error types
- * - Doesn't verify error types match TError at runtime
  */
 export const withSafeError = <TInput, TError = string, TContext = unknown>(
   rule: Rule<TInput, TError, TContext>,

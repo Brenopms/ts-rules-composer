@@ -11,11 +11,42 @@ export type RetryStrategy =
   | "exponential"
   | ((attempt: number) => number);
 
+/**
+ * Retry settings for {@link withRetry}.
+ *
+ * @template TError - The type of the error
+ * @interface
+ */
 type WithRetryOptions<TError> = {
+  /**
+   * Maximum number of calls to the rule, the first one included. Defaults to 3.
+   * Below 1, the rule is never called and the result is a failure whose error
+   * is `"MAX_RETRIES_EXCEEDED"`, or `undefined` with `onExhausted: "last-error"`.
+   */
   attempts?: number;
+  /**
+   * Base delay between attempts, in milliseconds. Defaults to 100. `0` skips
+   * the wait, including one from a custom `retryStrategy`.
+   */
   delayMs?: number;
+  /**
+   * How long each wait is. `"fixed"` (default) waits `delayMs`, `"linear"`
+   * waits `delayMs * attempt`, and `"exponential"` waits
+   * `delayMs * 2 ** (attempt - 1)`. A function receives the number of the
+   * attempt that just failed and returns the delay in milliseconds.
+   */
   retryStrategy?: RetryStrategy;
+  /**
+   * Return `false` to stop and return the current failure. Receives the failed
+   * result's `error` for a business failure, or the thrown value or
+   * `caughtCause` otherwise, then the number of the attempt that just failed.
+   */
   shouldRetry?: (error: TError | unknown, attempt: number) => boolean;
+  /**
+   * Which failures to retry: `"failed"` (business failures), `"thrown"`
+   * (exceptions and caught failures, i.e. results carrying `caughtCause`), or
+   * `"both"` (default).
+   */
   retryOn?: RetryOn;
 };
 
@@ -72,29 +103,9 @@ const failureOf = <E>(attempt: FailedAttempt, payload: E): RuleResult<E> =>
 
 /**
  * Wraps a rule with retry logic for handling transient failures.
- * @template TInput - The type of the input to validate
- * @template TError - The type of the error (defaults to string)
- * @template TContext - The type of the context object (optional)
- * @param rule - The rule to wrap with retry logic
- * @param options - Retry configuration
- * @param options.attempts - Maximum number of attempts (default: 3)
- * @param options.delayMs - Delay between attempts in milliseconds (default: 100)
- * @param options.shouldRetry - Function to determine if a failure should be retried
- * @param options.retryOn - What to retry: "failed" (business failures), "thrown"
- *   (exceptions and caught failures, i.e. results carrying `caughtCause`), or
- *   "both" (default). Use `shouldRetry` to filter by cause
- * @param options.onExhausted - What to return when every attempt fails:
- *   "max-retries" (default) returns "MAX_RETRIES_EXCEEDED"; "last-error"
- *   returns the final error unchanged and keeps the error type as `TError`
- * @returns A new rule with retry capability
- * @example
- * const rule = withRetry(apiCheckRule, {
- *   attempts: 5,
- *   delayMs: 500,
- *   shouldRetry: (error) => error.statusCode === 503,
- *   onExhausted: "last-error"
- * });
- * @caveats
+ *
+ * ## Caveats
+ *
  * - Retries both failed RuleResults and thrown exceptions by default
  * - A business failure (`fail(...)`) is a deliberate decision, not a transient
  *   fault: do not retry policy decisions. Use `retryOn: "thrown"` for guardrails
@@ -110,6 +121,26 @@ const failureOf = <E>(attempt: FailedAttempt, payload: E): RuleResult<E> =>
  * - With "last-error" the final error may be a thrown value, as with `shouldRetry`
  * - The final failure keeps the last attempt's `caughtCause` when that attempt
  *   was thrown or caught
+ *
+ * @template TInput - The type of the input to validate
+ * @template TError - The type of the error (defaults to string)
+ * @template TContext - The type of the context object (optional)
+ * @param rule - The rule to wrap with retry logic
+ * @param options - Retry settings: `attempts` (default 3), `delayMs` (default
+ *   100), `retryStrategy`, `shouldRetry` and `retryOn` (default `"both"`), plus
+ *   `onExhausted`, what to return when every attempt fails. `"max-retries"`
+ *   (default) returns `"MAX_RETRIES_EXCEEDED"`; `"last-error"` returns the final
+ *   error unchanged and keeps the error type as `TError` (`undefined` when no
+ *   attempt ran)
+ * @returns A new rule with retry capability
+ * @example
+ * const rule = withRetry(apiCheckRule, {
+ *   attempts: 5,
+ *   delayMs: 500,
+ *   shouldRetry: (error) =>
+ *     (error as { statusCode?: number })?.statusCode === 503,
+ *   onExhausted: "last-error"
+ * });
  */
 export function withRetry<TInput, TError = string, TContext = unknown>(
   rule: Rule<TInput, TError, TContext>,

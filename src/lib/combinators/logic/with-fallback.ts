@@ -9,12 +9,9 @@ import type { Rule, RuleSafetyOptions } from "../../types";
  * @template TContext - Context type
  * @param mainRule - Primary rule to execute first
  * @param fallbackRule - Rule to execute if main rule fails
- * @param options - Configuration options
- * @param options.onlyFallbackOn - Predicate to conditionally enable fallback
- * @param options.errorHandlingMode - Determines how errors are handled:
- *   - 'safe': (default) Converts thrown errors to validation failures
- *   - 'unsafe': Lets errors propagate (use only in performance-critical paths)
- * @param options.errorTransform - Custom transformation for caught errors
+ * @param options - Error handling (see {@link RuleSafetyOptions}), plus
+ *   `onlyFallbackOn`, which receives the main rule's error and returns `false`
+ *   to keep that failure instead of running the fallback
  * @returns A new composite rule
  * @example
  * const rule = withFallback(
@@ -27,6 +24,13 @@ export const withFallback = <TInput, TError, TContext>(
   mainRule: Rule<TInput, TError, TContext>,
   fallbackRule: Rule<TInput, TError, TContext>,
   options: RuleSafetyOptions<TError> & {
+    /**
+     * Receives the main rule's failure payload, after any transformation
+     * already applied (a caught failure's payload can differ from its
+     * `caughtCause`); return `false` to keep that failure instead of running the
+     * fallback. Without it, every failure runs the fallback, caught failures
+     * included.
+     */
     onlyFallbackOn?: (error: TError) => boolean;
   } = {},
 ): Rule<TInput, TError, TContext> => {

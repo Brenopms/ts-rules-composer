@@ -4,6 +4,12 @@ import type { Rule } from "../../types";
 
 /**
  * Injects a dependency into a rule creation function, returning a configured rule.
+ *
+ * ## Caveats
+ *
+ * - The dependency is injected at rule creation time, not execution time
+ * - The execution context is forwarded to the configured rule
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error
  * @template TDep - The type of the dependency to inject
@@ -16,9 +22,6 @@ import type { Rule } from "../../types";
  *   db.exists(input) ? pass() : fail("Not found");
  *
  * const dbRule = inject(database, createDbRule);
- * @caveats
- * - The dependency is injected at rule creation time, not execution time
- * - The execution context is forwarded to the configured rule
  */
 export const inject = <TInput, TError, TDep, TContext = unknown>(
   dependency: TDep,

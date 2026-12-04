@@ -5,6 +5,15 @@ import type { Rule } from "../../types";
 
 /**
  * Transforms the error of a rule using a mapping function.
+ *
+ * ## Caveats
+ *
+ * - The context type of the wrapped rule is preserved and forwarded to it
+ * - Only transforms failed results, passes successful results through unchanged
+ * - The transform function is not called for successful results
+ * - A caught failure (one carrying `caughtCause`) keeps its cause by identity;
+ *   only its `error` payload is transformed
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The original error type
  * @template TNewError - The new error type
@@ -23,12 +32,6 @@ import type { Rule } from "../../types";
  *   stringErrorRule,
  *   (error) => error.length // Convert string error to number
  * );
- * @caveats
- * - The context type of the wrapped rule is preserved and forwarded to it
- * - Only transforms failed results, passes successful results through unchanged
- * - The transform function is not called for successful results
- * - A caught failure (one carrying `caughtCause`) keeps its cause by identity;
- *   only its `error` payload is transformed
  */
 export const mapError = <TInput, TError, TNewError, TContext = unknown>(
   rule: Rule<TInput, TError, TContext>,

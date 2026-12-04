@@ -11,6 +11,16 @@ const isRule = <TInput, TError, TContext>(
 
 /**
  * Pattern-matching combinator that selects a rule based on a key extracted from input.
+ *
+ * ## Caveats
+ *
+ * - The accessor function should return a primitive value (string/number/symbol)
+ * - If no matching case is found and no default is provided, the rule fails with
+ *   the string `No matching rule for key: <key>`, even when `TError` is a custom
+ *   type
+ * - All case rules must have compatible input/context types
+ * - For conditional branching (true/false), consider using {@link ifElse} instead
+ *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error (defaults to string)
  * @template TContext - The type of the context object (optional)
@@ -18,11 +28,7 @@ const isRule = <TInput, TError, TContext>(
  * @param accessor - Function that extracts the match key from input
  * @param cases - Object mapping keys to their corresponding rules
  * @param defaultCase - Optional default rule or error when no match is found
- * @param options - Configuration for error handling safety
- * @param options.errorHandlingMode - Determines how errors are handled:
- *   - 'safe': (default) Converts thrown errors to validation failures
- *   - 'unsafe': Lets errors propagate (use only in performance-critical paths)
- * @param options.errorTransform - Custom transformation for caught errors
+ * @param options - Error handling; see {@link RuleSafetyOptions}
  * @returns A new rule that executes the matching case's rule
  * @example
  * // Basic usage with string error type
@@ -58,14 +64,6 @@ const isRule = <TInput, TError, TContext>(
  *   },
  *   validateGenericProduct
  * );
- *
- * @caveats
- * - The accessor function should return a primitive value (string/number/symbol)
- * - If no matching case is found and no default is provided, returns a failed result with:
- *   - A string error when TError is string (default)
- *   - A type-asserted error when TError is custom (may require type casting)
- * - All case rules must have compatible input/context types
- * - For conditional branching (true/false), consider using `branch` instead
  */
 export const match = <
   TInput,
