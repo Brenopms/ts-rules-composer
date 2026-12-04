@@ -31,7 +31,9 @@ const isCaughtResult = (value: unknown): boolean => {
  *   shares entries across contexts, so a result cached for one user can be served
  *   to another. Key by context whenever the result depends on it
  * - Build keys unambiguously: joining values with a separator (`${a}:${b}`) can make
- *   different callers produce the same key; serialize them (`JSON.stringify([a, b])`)
+ *   different callers produce the same key; serialize them (`JSON.stringify([a, b])` is safe for string IDs).
+ *   `undefined` and `null` serialize alike, so encode missing values explicitly
+ *   when they change the result
  * - Cache cleanup happens during rule execution
  * - Rejected promises and caught failures (results carrying `caughtCause`, i.e.
  *   outages) are evicted once they settle, so the next call recomputes; callers

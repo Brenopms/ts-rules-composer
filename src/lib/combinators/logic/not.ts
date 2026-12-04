@@ -14,8 +14,9 @@ import type { Rule } from "../../types/rule";
  *
  * - The default safety transform can preserve a thrown `Error` even when
  *   `TError` is `string`. To control the payload of a caught failure, supply
- *   `errorTransform` at the point that catches the exception. A failure
- *   already returned by the child keeps its original payload.
+ *   `errorTransform` at the point that catches the exception. A caught
+ *   failure keeps its original payload; an unmarked failure returned by the
+ *   child is replaced by a pass.
  *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error (defaults to string)

@@ -6703,7 +6703,7 @@
 								"summary": [
 									{
 										"kind": "text",
-										"text": "Composes multiple rules into a single rule that runs them all and collects all errors.\n\n## Caveats\n\n- Rules are executed in parallel (using Promise.all)\n- All rules are executed even if some fail"
+										"text": "Composes multiple rules into a single rule that runs them all and collects all errors.\n\n## Caveats\n\n- Rules are executed in parallel (using Promise.all)\n- A returned failure does not stop the other rules. In unsafe mode, a\n  synchronous throw from a rule can stop later rules from starting"
 									}
 								],
 								"blockTags": [
@@ -8907,7 +8907,7 @@
 									},
 									{
 										"kind": "text",
-										"text": " at the point that catches the exception. A failure\n  already returned by the child keeps its original payload."
+										"text": " at the point that catches the exception. A caught\n  failure keeps its original payload; an unmarked failure returned by the\n  child is replaced by a pass."
 									}
 								],
 								"blockTags": [
@@ -13735,7 +13735,31 @@
 								"summary": [
 									{
 										"kind": "text",
-										"text": "Creates a rule that requires specific context to be present.\n\n## Caveats\n\n- Fails immediately if context check fails\n- Provides type safety for context requirements"
+										"text": "Creates a rule that requires specific context to be present.\n\n## Caveats\n\n- Fails immediately if context check fails\n- Without "
+									},
+									{
+										"kind": "code",
+										"text": "`contextCheck`"
+									},
+									{
+										"kind": "text",
+										"text": ", only checks that the context is not "
+									},
+									{
+										"kind": "code",
+										"text": "`undefined`"
+									},
+									{
+										"kind": "text",
+										"text": "\n  ("
+									},
+									{
+										"kind": "code",
+										"text": "`null`"
+									},
+									{
+										"kind": "text",
+										"text": " reaches the rule). Supply a type guard when the rule depends on\n  fields of the context"
 									}
 								],
 								"blockTags": [
@@ -14803,15 +14827,7 @@
 									},
 									{
 										"kind": "text",
-										"text": " is not replaced by the default: the rule receives it\n\n**Type Safety**:\n\n- The rule must accept the getter's return type without "
-									},
-									{
-										"kind": "code",
-										"text": "`undefined`"
-									},
-									{
-										"kind": "text",
-										"text": "\n- "
+										"text": " is not replaced by the default: the rule receives it\n\n**Type Safety**:\n\n- The getter, the rule and "
 									},
 									{
 										"kind": "code",
@@ -14819,7 +14835,15 @@
 									},
 									{
 										"kind": "text",
-										"text": " must be assignable to that same type\n\n**Default Values**:\n\n- Defaults are applied before rule execution (the rule sees the default value)"
+										"text": " share one value type: the rule must\n  accept both the getter's defined values and "
+									},
+									{
+										"kind": "code",
+										"text": "`defaultValue`"
+									},
+									{
+										"kind": "text",
+										"text": "\n\n**Default Values**:\n\n- Defaults are applied before rule execution (the rule sees the default value)"
 									}
 								],
 								"blockTags": [
@@ -15403,7 +15427,15 @@
 								"summary": [
 									{
 										"kind": "text",
-										"text": "Wraps a rule with debugging capabilities.\n\n## Caveats\n\n- Debug callbacks are executed synchronously and may impact performance\n- Errors in callbacks will propagate and potentially mask rule errors"
+										"text": "Wraps a rule with debugging capabilities.\n\n## Caveats\n\n- Debug callbacks are executed synchronously and may impact performance\n- Errors thrown synchronously in callbacks propagate and can mask rule errors.\n  Return values are not awaited, so an async callback's rejection is not\n  handled (it does not propagate or reach "
+									},
+									{
+										"kind": "code",
+										"text": "`onError`"
+									},
+									{
+										"kind": "text",
+										"text": ")"
 									}
 								],
 								"blockTags": [
@@ -15871,7 +15903,15 @@
 																"summary": [
 																	{
 																		"kind": "text",
-																		"text": "Receives the main rule's error; return "
+																		"text": "Receives the main rule's failure payload, after any transformation\nalready applied (a caught failure's payload can differ from its\n"
+																	},
+																	{
+																		"kind": "code",
+																		"text": "`caughtCause`"
+																	},
+																	{
+																		"kind": "text",
+																		"text": "); return "
 																	},
 																	{
 																		"kind": "code",
@@ -15879,15 +15919,7 @@
 																	},
 																	{
 																		"kind": "text",
-																		"text": " to keep that failure\ninstead of running the fallback. Without it, every failure runs the\nfallback. In safe mode that includes caught failures, whose error is the\nthrown value or the result of "
-																	},
-																	{
-																		"kind": "code",
-																		"text": "`errorTransform`"
-																	},
-																	{
-																		"kind": "text",
-																		"text": "."
+																		"text": " to keep that failure instead of running the\nfallback. Without it, every failure runs the fallback, caught failures\nincluded."
 																	}
 																]
 															},
@@ -16292,7 +16324,23 @@
 									},
 									{
 										"kind": "text",
-										"text": ")\n- Cache cleanup happens during rule execution\n- Rejected promises and caught failures (results carrying "
+										"text": " is safe for string IDs).\n  "
+									},
+									{
+										"kind": "code",
+										"text": "`undefined`"
+									},
+									{
+										"kind": "text",
+										"text": " and "
+									},
+									{
+										"kind": "code",
+										"text": "`null`"
+									},
+									{
+										"kind": "text",
+										"text": " serialize alike, so encode missing values explicitly\n  when they change the result\n- Cache cleanup happens during rule execution\n- Rejected promises and caught failures (results carrying "
 									},
 									{
 										"kind": "code",
@@ -17024,6 +17072,18 @@
 											{
 												"kind": "code",
 												"text": "`TError`"
+											},
+											{
+												"kind": "text",
+												"text": " ("
+											},
+											{
+												"kind": "code",
+												"text": "`undefined`"
+											},
+											{
+												"kind": "text",
+												"text": " when no\n  attempt ran)"
 											}
 										]
 									},
@@ -17457,6 +17517,18 @@
 											{
 												"kind": "code",
 												"text": "`TError`"
+											},
+											{
+												"kind": "text",
+												"text": " ("
+											},
+											{
+												"kind": "code",
+												"text": "`undefined`"
+											},
+											{
+												"kind": "text",
+												"text": " when no\n  attempt ran)"
 											}
 										]
 									},
@@ -17901,6 +17973,18 @@
 											{
 												"kind": "code",
 												"text": "`TError`"
+											},
+											{
+												"kind": "text",
+												"text": " ("
+											},
+											{
+												"kind": "code",
+												"text": "`undefined`"
+											},
+											{
+												"kind": "text",
+												"text": " when no\n  attempt ran)"
 											}
 										]
 									},

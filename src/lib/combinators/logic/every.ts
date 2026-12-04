@@ -8,7 +8,8 @@ import type { CompositionOptions, Rule } from "../../types";
  * ## Caveats
  *
  * - Rules are executed in parallel (using Promise.all)
- * - All rules are executed even if some fail
+ * - A returned failure does not stop the other rules. In unsafe mode, a
+ *   synchronous throw from a rule can stop later rules from starting
  *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error (defaults to string)

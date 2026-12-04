@@ -7,7 +7,9 @@ import { fail } from "../result";
  * ## Caveats
  *
  * - Fails immediately if context check fails
- * - Provides type safety for context requirements
+ * - Without `contextCheck`, only checks that the context is not `undefined`
+ *   (`null` reaches the rule). Supply a type guard when the rule depends on
+ *   fields of the context
  *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error

@@ -16,8 +16,8 @@ import type { Rule, RuleSafetyOptions } from "../../types";
  *
  * **Type Safety**:
  *
- * - The rule must accept the getter's return type without `undefined`
- * - `defaultValue` must be assignable to that same type
+ * - The getter, the rule and `defaultValue` share one value type: the rule must
+ *   accept both the getter's defined values and `defaultValue`
  *
  * **Default Values**:
  *

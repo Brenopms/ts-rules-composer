@@ -20,7 +20,8 @@ export type RetryStrategy =
 type WithRetryOptions<TError> = {
   /**
    * Maximum number of calls to the rule, the first one included. Defaults to 3.
-   * Below 1, the rule is never called and the result is a failure.
+   * Below 1, the rule is never called and the result is a failure whose error
+   * is `"MAX_RETRIES_EXCEEDED"`, or `undefined` with `onExhausted: "last-error"`.
    */
   attempts?: number;
   /**
@@ -129,7 +130,8 @@ const failureOf = <E>(attempt: FailedAttempt, payload: E): RuleResult<E> =>
  *   100), `retryStrategy`, `shouldRetry` and `retryOn` (default `"both"`), plus
  *   `onExhausted`, what to return when every attempt fails. `"max-retries"`
  *   (default) returns `"MAX_RETRIES_EXCEEDED"`; `"last-error"` returns the final
- *   error unchanged and keeps the error type as `TError`
+ *   error unchanged and keeps the error type as `TError` (`undefined` when no
+ *   attempt ran)
  * @returns A new rule with retry capability
  * @example
  * const rule = withRetry(apiCheckRule, {

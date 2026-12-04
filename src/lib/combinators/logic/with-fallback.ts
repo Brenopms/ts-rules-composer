@@ -25,10 +25,11 @@ export const withFallback = <TInput, TError, TContext>(
   fallbackRule: Rule<TInput, TError, TContext>,
   options: RuleSafetyOptions<TError> & {
     /**
-     * Receives the main rule's error; return `false` to keep that failure
-     * instead of running the fallback. Without it, every failure runs the
-     * fallback. In safe mode that includes caught failures, whose error is the
-     * thrown value or the result of `errorTransform`.
+     * Receives the main rule's failure payload, after any transformation
+     * already applied (a caught failure's payload can differ from its
+     * `caughtCause`); return `false` to keep that failure instead of running the
+     * fallback. Without it, every failure runs the fallback, caught failures
+     * included.
      */
     onlyFallbackOn?: (error: TError) => boolean;
   } = {},

@@ -7,7 +7,9 @@ import type { DebugOptions, Rule } from "../../types";
  * ## Caveats
  *
  * - Debug callbacks are executed synchronously and may impact performance
- * - Errors in callbacks will propagate and potentially mask rule errors
+ * - Errors thrown synchronously in callbacks propagate and can mask rule errors.
+ *   Return values are not awaited, so an async callback's rejection is not
+ *   handled (it does not propagate or reach `onError`)
  *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error

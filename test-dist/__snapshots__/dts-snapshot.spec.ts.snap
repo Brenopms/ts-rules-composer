@@ -186,7 +186,8 @@ type Resolver<O extends string> = {
  * ## Caveats
  *
  * - Rules are executed in parallel (using Promise.all)
- * - All rules are executed even if some fail
+ * - A returned failure does not stop the other rules. In unsafe mode, a
+ *   synchronous throw from a rule can stop later rules from starting
  *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error (defaults to string)
@@ -333,8 +334,9 @@ export declare const match: <TInput, TError = string, TContext = unknown, TKey e
  *
  * - The default safety transform can preserve a thrown \`Error\` even when
  *   \`TError\` is \`string\`. To control the payload of a caught failure, supply
- *   \`errorTransform\` at the point that catches the exception. A failure
- *   already returned by the child keeps its original payload.
+ *   \`errorTransform\` at the point that catches the exception. A caught
+ *   failure keeps its original payload; an unmarked failure returned by the
+ *   child is replaced by a pass.
  *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error (defaults to string)
@@ -440,10 +442,11 @@ export declare const when: <TInput, TError = string, TContext = unknown>(predica
  */
 export declare const withFallback: <TInput, TError, TContext>(mainRule: Rule<TInput, TError, TContext>, fallbackRule: Rule<TInput, TError, TContext>, options?: RuleSafetyOptions<TError> & {
   /**
-   * Receives the main rule's error; return \`false\` to keep that failure
-   * instead of running the fallback. Without it, every failure runs the
-   * fallback. In safe mode that includes caught failures, whose error is the
-   * thrown value or the result of \`errorTransform\`.
+   * Receives the main rule's failure payload, after any transformation
+   * already applied (a caught failure's payload can differ from its
+   * \`caughtCause\`); return \`false\` to keep that failure instead of running the
+   * fallback. Without it, every failure runs the fallback, caught failures
+   * included.
    */
   onlyFallbackOn?: (error: TError) => boolean;
 }) => Rule<TInput, TError, TContext>;
@@ -528,8 +531,8 @@ export declare const tap: <TInput, TError = string, TContext = unknown>(effect: 
  *
  * **Type Safety**:
  *
- * - The rule must accept the getter's return type without \`undefined\`
- * - \`defaultValue\` must be assignable to that same type
+ * - The getter, the rule and \`defaultValue\` share one value type: the rule must
+ *   accept both the getter's defined values and \`defaultValue\`
  *
  * **Default Values**:
  *
@@ -563,7 +566,9 @@ export declare function validateField<TInput, TValue, TError = string, TContext 
  * ## Caveats
  *
  * - Debug callbacks are executed synchronously and may impact performance
- * - Errors in callbacks will propagate and potentially mask rule errors
+ * - Errors thrown synchronously in callbacks propagate and can mask rule errors.
+ *   Return values are not awaited, so an async callback's rejection is not
+ *   handled (it does not propagate or reach \`onError\`)
  *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error
@@ -591,7 +596,9 @@ export declare const withDebug: <TInput, TError, TContext>(rule: Rule<TInput, TE
  *   shares entries across contexts, so a result cached for one user can be served
  *   to another. Key by context whenever the result depends on it
  * - Build keys unambiguously: joining values with a separator (\`\${a}:\${b}\`) can make
- *   different callers produce the same key; serialize them (\`JSON.stringify([a, b])\`)
+ *   different callers produce the same key; serialize them (\`JSON.stringify([a, b])\` is safe for string IDs).
+ *   \`undefined\` and \`null\` serialize alike, so encode missing values explicitly
+ *   when they change the result
  * - Cache cleanup happens during rule execution
  * - Rejected promises and caught failures (results carrying \`caughtCause\`, i.e.
  *   outages) are evicted once they settle, so the next call recomputes; callers
@@ -647,7 +654,8 @@ export type RetryStrategy = "fixed" | "linear" | "exponential" | ((attempt: numb
 type WithRetryOptions<TError> = {
   /**
    * Maximum number of calls to the rule, the first one included. Defaults to 3.
-   * Below 1, the rule is never called and the result is a failure.
+   * Below 1, the rule is never called and the result is a failure whose error
+   * is \`"MAX_RETRIES_EXCEEDED"\`, or \`undefined\` with \`onExhausted: "last-error"\`.
    */
   attempts?: number;
   /**
@@ -704,7 +712,8 @@ type WithRetryOptions<TError> = {
  *   100), \`retryStrategy\`, \`shouldRetry\` and \`retryOn\` (default \`"both"\`), plus
  *   \`onExhausted\`, what to return when every attempt fails. \`"max-retries"\`
  *   (default) returns \`"MAX_RETRIES_EXCEEDED"\`; \`"last-error"\` returns the final
- *   error unchanged and keeps the error type as \`TError\`
+ *   error unchanged and keeps the error type as \`TError\` (\`undefined\` when no
+ *   attempt ran)
  * @returns A new rule with retry capability
  * @example
  * const rule = withRetry(apiCheckRule, {
@@ -1283,7 +1292,9 @@ export declare const hasContext: <T>(ctx: T | undefined) => ctx is T;
  * ## Caveats
  *
  * - Fails immediately if context check fails
- * - Provides type safety for context requirements
+ * - Without \`contextCheck\`, only checks that the context is not \`undefined\`
+ *   (\`null\` reaches the rule). Supply a type guard when the rule depends on
+ *   fields of the context
  *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error
@@ -1551,7 +1562,8 @@ type Resolver<O extends string> = {
  * ## Caveats
  *
  * - Rules are executed in parallel (using Promise.all)
- * - All rules are executed even if some fail
+ * - A returned failure does not stop the other rules. In unsafe mode, a
+ *   synchronous throw from a rule can stop later rules from starting
  *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error (defaults to string)
@@ -1698,8 +1710,9 @@ export declare const match: <TInput, TError = string, TContext = unknown, TKey e
  *
  * - The default safety transform can preserve a thrown \`Error\` even when
  *   \`TError\` is \`string\`. To control the payload of a caught failure, supply
- *   \`errorTransform\` at the point that catches the exception. A failure
- *   already returned by the child keeps its original payload.
+ *   \`errorTransform\` at the point that catches the exception. A caught
+ *   failure keeps its original payload; an unmarked failure returned by the
+ *   child is replaced by a pass.
  *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error (defaults to string)
@@ -1805,10 +1818,11 @@ export declare const when: <TInput, TError = string, TContext = unknown>(predica
  */
 export declare const withFallback: <TInput, TError, TContext>(mainRule: Rule<TInput, TError, TContext>, fallbackRule: Rule<TInput, TError, TContext>, options?: RuleSafetyOptions<TError> & {
   /**
-   * Receives the main rule's error; return \`false\` to keep that failure
-   * instead of running the fallback. Without it, every failure runs the
-   * fallback. In safe mode that includes caught failures, whose error is the
-   * thrown value or the result of \`errorTransform\`.
+   * Receives the main rule's failure payload, after any transformation
+   * already applied (a caught failure's payload can differ from its
+   * \`caughtCause\`); return \`false\` to keep that failure instead of running the
+   * fallback. Without it, every failure runs the fallback, caught failures
+   * included.
    */
   onlyFallbackOn?: (error: TError) => boolean;
 }) => Rule<TInput, TError, TContext>;
@@ -1893,8 +1907,8 @@ export declare const tap: <TInput, TError = string, TContext = unknown>(effect: 
  *
  * **Type Safety**:
  *
- * - The rule must accept the getter's return type without \`undefined\`
- * - \`defaultValue\` must be assignable to that same type
+ * - The getter, the rule and \`defaultValue\` share one value type: the rule must
+ *   accept both the getter's defined values and \`defaultValue\`
  *
  * **Default Values**:
  *
@@ -1928,7 +1942,9 @@ export declare function validateField<TInput, TValue, TError = string, TContext 
  * ## Caveats
  *
  * - Debug callbacks are executed synchronously and may impact performance
- * - Errors in callbacks will propagate and potentially mask rule errors
+ * - Errors thrown synchronously in callbacks propagate and can mask rule errors.
+ *   Return values are not awaited, so an async callback's rejection is not
+ *   handled (it does not propagate or reach \`onError\`)
  *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error
@@ -1956,7 +1972,9 @@ export declare const withDebug: <TInput, TError, TContext>(rule: Rule<TInput, TE
  *   shares entries across contexts, so a result cached for one user can be served
  *   to another. Key by context whenever the result depends on it
  * - Build keys unambiguously: joining values with a separator (\`\${a}:\${b}\`) can make
- *   different callers produce the same key; serialize them (\`JSON.stringify([a, b])\`)
+ *   different callers produce the same key; serialize them (\`JSON.stringify([a, b])\` is safe for string IDs).
+ *   \`undefined\` and \`null\` serialize alike, so encode missing values explicitly
+ *   when they change the result
  * - Cache cleanup happens during rule execution
  * - Rejected promises and caught failures (results carrying \`caughtCause\`, i.e.
  *   outages) are evicted once they settle, so the next call recomputes; callers
@@ -2012,7 +2030,8 @@ export type RetryStrategy = "fixed" | "linear" | "exponential" | ((attempt: numb
 type WithRetryOptions<TError> = {
   /**
    * Maximum number of calls to the rule, the first one included. Defaults to 3.
-   * Below 1, the rule is never called and the result is a failure.
+   * Below 1, the rule is never called and the result is a failure whose error
+   * is \`"MAX_RETRIES_EXCEEDED"\`, or \`undefined\` with \`onExhausted: "last-error"\`.
    */
   attempts?: number;
   /**
@@ -2069,7 +2088,8 @@ type WithRetryOptions<TError> = {
  *   100), \`retryStrategy\`, \`shouldRetry\` and \`retryOn\` (default \`"both"\`), plus
  *   \`onExhausted\`, what to return when every attempt fails. \`"max-retries"\`
  *   (default) returns \`"MAX_RETRIES_EXCEEDED"\`; \`"last-error"\` returns the final
- *   error unchanged and keeps the error type as \`TError\`
+ *   error unchanged and keeps the error type as \`TError\` (\`undefined\` when no
+ *   attempt ran)
  * @returns A new rule with retry capability
  * @example
  * const rule = withRetry(apiCheckRule, {
@@ -2648,7 +2668,9 @@ export declare const hasContext: <T>(ctx: T | undefined) => ctx is T;
  * ## Caveats
  *
  * - Fails immediately if context check fails
- * - Provides type safety for context requirements
+ * - Without \`contextCheck\`, only checks that the context is not \`undefined\`
+ *   (\`null\` reaches the rule). Supply a type guard when the rule depends on
+ *   fields of the context
  *
  * @template TInput - The type of the input to validate
  * @template TError - The type of the error
